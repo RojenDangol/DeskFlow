@@ -1,0 +1,77 @@
+@model DeskFlow.Web.Models.CreateTicketViewModel
+
+@{
+    ViewData["Title"] = "New Ticket";
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Tickets</p>
+        <h1 class="df-page-title">Raise a ticket</h1>
+        <p class="df-page-sub">Tell us what happened. A clear subject and a few details help us solve it faster.</p>
+    </div>
+</div>
+
+<div class="df-edit-grid">
+    <div class="df-card">
+        <div class="df-card-body">
+            <form asp-action="Create" method="post">
+                <div asp-validation-summary="All" class="text-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Subject" class="form-label"></label>
+                    <input asp-for="Subject" class="form-control" placeholder="Short summary of the issue" autofocus />
+                    <span asp-validation-for="Subject" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="Description" class="form-label"></label>
+                    <textarea asp-for="Description" class="form-control" rows="7" placeholder="Describe what happened, what you expected, and any steps to reproduce."></textarea>
+                    <span asp-validation-for="Description" class="text-danger"></span>
+                </div>
+
+                <div class="row">
+                    <div class="col-sm-6 mb-3">
+                        <label asp-for="Priority" class="form-label"></label>
+                        <select asp-for="Priority" asp-items="ViewBag.Priorities" class="form-select"></select>
+                        <span asp-validation-for="Priority" class="text-danger"></span>
+                    </div>
+
+                    <div class="col-sm-6 mb-3">
+                        <label asp-for="CategoryId" class="form-label"></label>
+                        <select asp-for="CategoryId" asp-items="ViewBag.Categories" class="form-select">
+                            <option value="">— No category —</option>
+                        </select>
+                        <span asp-validation-for="CategoryId" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <div class="df-form-actions">
+                    <button type="submit" class="btn btn-primary">Create ticket</button>
+                    <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <aside class="df-card df-side-card">
+        <div class="df-card-body">
+            <h2 class="df-side-title">How priorities work</h2>
+            <p class="df-side-note">
+                Each priority has an active SLA policy. The moment you create the ticket, DeskFlow
+                starts two clocks for you:
+            </p>
+            <ul class="df-side-list">
+                <li><strong>First response</strong> — when someone should first reply.</li>
+                <li><strong>Resolution</strong> — when the issue should be fully resolved.</li>
+            </ul>
+            <p class="df-side-note mb-0">
+                You will see both deadlines on the ticket. You can add attachments and replies from there.
+            </p>
+        </div>
+    </aside>
+</div>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}

@@ -1,0 +1,40 @@
+﻿@{
+    ViewData["Title"] = "Privacy";
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Legal</p>
+        <h1 class="df-page-title">Privacy</h1>
+        <p class="df-page-sub">What DeskFlow stores and who can see it.</p>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body df-prose">
+        <p>
+            DeskFlow stores the account details you register with (email address and password hash),
+            the profile information you provide, and the tickets, comments, attachments and status
+            changes created while using the helpdesk.
+        </p>
+
+        <h2>Who can see your tickets</h2>
+        <p>
+            Customers can only view tickets they raised themselves. Agents and administrators can
+            view all tickets so they can triage and resolve them. Internal notes are visible to
+            staff only and are filtered out before reaching customer requests.
+        </p>
+
+        <h2>Attachments</h2>
+        <p>
+            Uploaded files are stored outside the public web root and are only served through
+            authenticated download endpoints, after the same ownership check used for the ticket.
+        </p>
+
+        <h2>Local development</h2>
+        <p>
+            This page is a placeholder for your organisation&rsquo;s formal privacy policy. Replace it
+            with the policy approved by your legal or compliance team before going to production.
+        </p>
+    </div>
+</div>

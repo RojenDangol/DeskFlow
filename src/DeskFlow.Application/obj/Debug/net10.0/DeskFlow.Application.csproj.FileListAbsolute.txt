@@ -1,0 +1,15 @@
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\bin\Debug\net10.0\DeskFlow.Application.deps.json
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\bin\Debug\net10.0\DeskFlow.Application.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\bin\Debug\net10.0\DeskFlow.Application.pdb
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\bin\Debug\net10.0\DeskFlow.Domain.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\bin\Debug\net10.0\DeskFlow.Domain.pdb
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.csproj.AssemblyReference.cache
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.AssemblyInfoInputs.cache
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.AssemblyInfo.cs
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.csproj.CoreCompileInputs.cache
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.A049BD73.Up2Date
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\refint\DeskFlow.Application.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.pdb
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\ref\DeskFlow.Application.dll

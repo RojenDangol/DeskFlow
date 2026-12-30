@@ -1,0 +1,44 @@
+@model DeskFlow.Web.Models.CreateCategoryViewModel
+
+@{
+    ViewData["Title"] = "New Category";
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage · Categories</p>
+        <h1 class="df-page-title">New category</h1>
+        <p class="df-page-sub">Give the category a short, recognisable name. You can change or deactivate it later.</p>
+    </div>
+</div>
+
+<div class="df-form-card">
+    <div class="df-card">
+        <div class="df-card-body">
+            <form asp-action="Create" method="post">
+                <div asp-validation-summary="All" class="text-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Name" class="form-label"></label>
+                    <input asp-for="Name" class="form-control" placeholder="e.g. Hardware" autofocus />
+                    <span asp-validation-for="Name" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Description" class="form-label"></label>
+                    <textarea asp-for="Description" class="form-control" rows="3" placeholder="What belongs in this category?"></textarea>
+                    <span asp-validation-for="Description" class="text-danger"></span>
+                </div>
+
+                <div class="df-form-actions">
+                    <button type="submit" class="btn btn-primary">Create category</button>
+                    <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}

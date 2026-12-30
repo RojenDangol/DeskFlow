@@ -1,0 +1,140 @@
+@using DeskFlow.Domain.Enums
+@model IReadOnlyList<DeskFlow.Application.DTOs.TicketDto>
+
+@{
+    ViewData["Title"] = "Tickets";
+    var isStaff = User.IsInRole("Administrator") || User.IsInRole("Agent");
+    var total = Model.Count;
+    var active = Model.Count(t => t.ResolvedAtUtc is null);
+    var overdue = Model.Count(t => t.ResolvedAtUtc is null && t.IsOverdue);
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">@(isStaff ? "Service desk" : "Support")</p>
+        <h1 class="df-page-title">Tickets</h1>
+        <p class="df-page-sub">
+            @(isStaff
+                ? "Every request across the desk, newest first. Pick one to assign, reply or move it along."
+                : "Requests you have raised and their current status.")
+        </p>
+    </div>
+    <div class="df-page-actions">
+        <a class="btn btn-primary" asp-action="Create">New ticket</a>
+    </div>
+</div>
+
+@if (total > 0)
+{
+    <div class="df-stats">
+        <div class="df-stat">
+            <span class="df-stat-label">@(isStaff ? "All tickets" : "Your tickets")</span>
+            <span class="df-stat-value">@total</span>
+        </div>
+        <div class="df-stat">
+            <span class="df-stat-label">Still open</span>
+            <span class="df-stat-value">@active</span>
+        </div>
+        <div class="df-stat@(overdue > 0 ? " is-danger" : "")">
+            <span class="df-stat-label">Past resolution target</span>
+            <span class="df-stat-value">@overdue</span>
+        </div>
+    </div>
+}
+
+<div class="df-card">
+    @if (total == 0)
+    {
+        <div class="df-empty">
+            <div class="df-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 5h16v14H4z" />
+                    <path d="M4 9h16" />
+                    <path d="M9 5v14" />
+                </svg>
+            </div>
+            <h3>@(isStaff ? "The queue is empty" : "No tickets yet")</h3>
+            <p>
+                @(isStaff
+                    ? "When someone raises a request it will show up here with its SLA deadlines."
+                    : "Raise a ticket and we'll route it to the right person with the right response time.")
+            </p>
+            <a class="btn btn-primary" asp-action="Create">New ticket</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle df-ticket-table">
+                <thead>
+                    <tr>
+                        <th>Ticket</th>
+                        <th>Subject</th>
+                        <th>Status</th>
+                        <th>Priority</th>
+                        <th>People</th>
+                        <th>Created (UTC)</th>
+                        <th>Resolution due (UTC)</th>
+                        <th>SLA</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td>
+                            <a asp-action="Details" asp-route-id="@item.Id" class="df-ticket-link df-mono df-nowrap">@item.TicketNumber</a>
+                        </td>
+                        <td>
+                            <a asp-action="Details" asp-route-id="@item.Id" class="df-ticket-link df-cell-clip" title="@item.Subject">@item.Subject</a>
+                            <span class="df-cell-sub">@(item.CategoryName ?? "No category")</span>
+                        </td>
+                        <td><span class="badge @TicketDisplay.StatusBadge(item.Status)">@item.Status</span></td>
+                        <td><span class="badge @TicketDisplay.PriorityBadge(item.Priority)">@item.Priority</span></td>
+                        <td>
+                            <span class="df-cell-main">@item.RequesterName</span>
+                            <span class="df-cell-sub">
+                                @if (string.IsNullOrWhiteSpace(item.AssigneeName))
+                                {
+                                    <text>Unassigned</text>
+                                }
+                                else
+                                {
+                                    <text>Assigned to @item.AssigneeName</text>
+                                }
+                            </span>
+                        </td>
+                        <td class="df-nowrap text-muted">@item.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td class="df-nowrap text-muted">@item.ResolutionDueAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>
+                            @if (item.ResolvedAtUtc is not null)
+                            {
+                                if (item.ResolvedAtUtc > item.ResolutionDueAtUtc)
+                                {
+                                    <span class="badge bg-danger">Resolved late</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success">On time</span>
+                                }
+                            }
+                            else if (item.IsOverdue)
+                            {
+                                <span class="badge bg-danger">Resolution overdue</span>
+                            }
+                            else if (item.IsFirstResponseOverdue)
+                            {
+                                <span class="badge bg-danger">Response overdue</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-info">On track</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

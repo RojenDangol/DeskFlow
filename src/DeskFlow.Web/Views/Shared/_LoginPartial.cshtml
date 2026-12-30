@@ -1,0 +1,48 @@
+@using Microsoft.AspNetCore.Identity
+@using DeskFlow.Infrastructure.Data
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+
+@if (SignInManager.IsSignedIn(User))
+{
+    var email = UserManager.GetUserName(User) ?? User.Identity?.Name ?? string.Empty;
+    var display = email.Contains('@') ? email[..email.IndexOf('@')] : email;
+    var initial = string.IsNullOrEmpty(display) ? "?" : display[..1].ToUpperInvariant();
+
+    <div class="dropdown df-auth">
+        <button class="btn df-user-btn dropdown-toggle" type="button" id="userMenu" data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="df-avatar" aria-hidden="true">@initial</span>
+            <span class="df-user-meta d-none d-xl-flex">
+                <span class="df-user-name">@display</span>
+                <span class="df-user-mail">@email</span>
+            </span>
+            <span class="visually-hidden">Account menu</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end df-dropdown" aria-labelledby="userMenu">
+            <li class="df-dropdown-head">
+                <span class="df-dropdown-name">@display</span>
+                <span class="df-dropdown-mail">@email</span>
+            </li>
+            <li><hr class="dropdown-divider" /></li>
+            <li>
+                <a class="dropdown-item" asp-area="" asp-controller="MyProfile" asp-action="Index">My profile</a>
+            </li>
+            <li>
+                <a class="dropdown-item" asp-area="" asp-controller="Tickets" asp-action="Create">New ticket</a>
+            </li>
+            <li><hr class="dropdown-divider" /></li>
+            <li>
+                <form asp-area="Identity" asp-page="/Account/Logout" asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })">
+                    <button type="submit" class="dropdown-item df-dropdown-danger">Sign out</button>
+                </form>
+            </li>
+        </ul>
+    </div>
+}
+else
+{
+    <div class="df-auth">
+        <a class="btn btn-ghost" asp-area="Identity" asp-page="/Account/Login">Sign in</a>
+        <a class="btn btn-primary" asp-area="Identity" asp-page="/Account/Register">Create account</a>
+    </div>
+}

@@ -1,0 +1,20 @@
+@using System.Globalization
+@model DeskFlow.Web.Models.SlaSplitModel
+@{
+    var total = Model.Total;
+    string Width(int value) => total <= 0 ? "0" : (value * 100m / total).ToString("0.##", CultureInfo.InvariantCulture);
+}
+<div class="df-split" aria-hidden="true">
+    @if (Model.Met > 0)
+    {
+        <span class="is-met" style="width:@(Width(Model.Met))%"></span>
+    }
+    @if (Model.Breached > 0)
+    {
+        <span class="is-breached" style="width:@(Width(Model.Breached))%"></span>
+    }
+    @if (Model.Waiting > 0)
+    {
+        <span class="is-waiting" style="width:@(Width(Model.Waiting))%"></span>
+    }
+</div>

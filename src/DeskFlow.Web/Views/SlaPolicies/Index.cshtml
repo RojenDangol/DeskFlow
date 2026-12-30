@@ -1,0 +1,116 @@
+@using DeskFlow.Domain.Enums
+@model IReadOnlyList<DeskFlow.Application.DTOs.SlaPolicyDto>
+
+@{
+    ViewData["Title"] = "SLA Policies";
+}
+
+@functions {
+    private static string FormatMinutes(int minutes)
+    {
+        if (minutes % 1440 == 0) return $"{minutes / 1440}d";
+        if (minutes % 60 == 0) return $"{minutes / 60}h";
+        return $"{minutes}m";
+    }
+
+    private static string PriorityBadge(TicketPriority priority) => priority switch
+    {
+        TicketPriority.Critical => "bg-danger",
+        TicketPriority.High => "bg-warning",
+        TicketPriority.Medium => "bg-info",
+        _ => "bg-secondary"
+    };
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage</p>
+        <h1 class="df-page-title">SLA policies</h1>
+        <p class="df-page-sub">
+            Service targets per priority. When a ticket is created, the active policy for its priority
+            sets the first-response and resolution deadlines.
+        </p>
+    </div>
+    <div class="df-page-actions">
+        <a class="btn btn-outline-primary" asp-controller="SlaDashboard" asp-action="Index">SLA dashboard</a>
+        <a class="btn btn-primary" asp-action="Create">New policy</a>
+    </div>
+</div>
+
+<div class="df-card">
+    @if (Model.Count == 0)
+    {
+        <div class="df-empty">
+            <div class="df-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="13" r="8" />
+                    <path d="M12 9v4l2.5 2.5" />
+                    <path d="M9 2h6" />
+                </svg>
+            </div>
+            <h3>No SLA policies yet</h3>
+            <p>Add a policy for each priority so new tickets get deadlines. Only one policy per priority can be active at a time.</p>
+            <a class="btn btn-primary" asp-action="Create">New policy</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Priority</th>
+                        <th>First response</th>
+                        <th>Resolution</th>
+                        <th>Status</th>
+                        <th>Updated (UTC)</th>
+                        <th class="text-end"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@item.Name</td>
+                        <td><span class="badge @PriorityBadge(item.Priority)">@item.Priority</span></td>
+                        <td>
+                            <span class="df-target">@FormatMinutes(item.FirstResponseMinutes)</span>
+                            <span class="df-target-sub">@item.FirstResponseMinutes min</span>
+                        </td>
+                        <td>
+                            <span class="df-target">@FormatMinutes(item.ResolutionMinutes)</span>
+                            <span class="df-target-sub">@item.ResolutionMinutes min</span>
+                        </td>
+                        <td>
+                            @if (item.IsActive)
+                            {
+                                <span class="badge bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inactive</span>
+                            }
+                        </td>
+                        <td class="df-nowrap text-muted">@(item.UpdatedAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
+                        <td class="text-end df-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@item.Id">Edit</a>
+                            @if (item.IsActive)
+                            {
+                                <form asp-action="Deactivate" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Deactivate this SLA policy? New tickets for this priority will need another active policy.');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<p class="df-hint mt-3">
+    Looking for breaches? Open the <a asp-controller="SlaDashboard" asp-action="Index">SLA dashboard</a> to see
+    compliance by priority and policy, tickets that need attention and the breach log.
+</p>

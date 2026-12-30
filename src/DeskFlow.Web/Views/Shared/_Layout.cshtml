@@ -1,0 +1,133 @@
+﻿@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    string NavClass(string controller) =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
+            ? "nav-link df-nav-link is-active"
+            : "nav-link df-nav-link";
+    string NavCurrent(string controller) =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase) ? "page" : string.Empty;
+
+    var isSignedIn = User.Identity?.IsAuthenticated == true;
+    var isAdmin = User.IsInRole("Administrator");
+    var isStaff = isAdmin || User.IsInRole("Agent");
+    var pageTitle = ViewData["Title"] as string;
+    var documentTitle = string.IsNullOrWhiteSpace(pageTitle) ? "DeskFlow · Helpdesk & SLA" : $"{pageTitle} · DeskFlow";
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@documentTitle</title>
+    <script>
+        // Apply the saved (or system) theme before first paint to avoid a flash.
+        (function () {
+            try {
+                var theme = localStorage.getItem('deskflow-theme');
+                if (theme !== 'light' && theme !== 'dark') {
+                    theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.setAttribute('data-bs-theme', theme);
+            } catch (e) {
+                /* keep the default light theme */
+            }
+        })();
+    </script>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/DeskFlow.Web.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <header>
+        <nav class="navbar navbar-expand-lg df-navbar" aria-label="Main navigation">
+            <div class="container">
+                <a class="navbar-brand df-brand" asp-area="" asp-controller="Home" asp-action="Index">
+                    <span class="df-brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 7h9" />
+                            <path d="M5 12h14" />
+                            <path d="M5 17h6" />
+                        </svg>
+                    </span>
+                    <span>DeskFlow</span>
+                    <span class="df-brand-tag d-none d-sm-inline">Helpdesk</span>
+                </a>
+
+                <div class="d-flex align-items-center gap-2 order-1 order-lg-2">
+                    <button type="button" class="df-theme-toggle" data-theme-toggle aria-label="Switch color theme" title="Switch color theme">
+                        <svg class="df-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                        </svg>
+                        <svg class="df-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4" />
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                        </svg>
+                    </button>
+
+                    <button class="navbar-toggler df-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+                        <span class="df-toggler-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+                    </button>
+                </div>
+
+                <div class="collapse navbar-collapse order-2 order-lg-1" id="mainNav">
+                    <ul class="navbar-nav df-nav me-auto">
+                        <li class="nav-item">
+                            <a class="@NavClass("Home")" aria-current="@NavCurrent("Home")" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
+                        </li>
+                        @if (isSignedIn)
+                        {
+                            <li class="nav-item">
+                                <a class="@NavClass("Tickets")" aria-current="@NavCurrent("Tickets")" asp-area="" asp-controller="Tickets" asp-action="Index">Tickets</a>
+                            </li>
+                            @if (isStaff)
+                            {
+                                <li class="nav-item">
+                                    <a class="@NavClass("SlaDashboard")" aria-current="@NavCurrent("SlaDashboard")" asp-area="" asp-controller="SlaDashboard" asp-action="Index">SLA Dashboard</a>
+                                </li>
+                            }
+                        }
+                        @if (isAdmin)
+                        {
+                            <li class="df-nav-divider" aria-hidden="true"></li>
+                            <li class="df-nav-label" aria-hidden="true">Manage</li>
+                            <li class="nav-item">
+                                <a class="@NavClass("Categories")" aria-current="@NavCurrent("Categories")" asp-area="" asp-controller="Categories" asp-action="Index">Categories</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("SlaPolicies")" aria-current="@NavCurrent("SlaPolicies")" asp-area="" asp-controller="SlaPolicies" asp-action="Index">SLA Policies</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="@NavClass("UserProfiles")" aria-current="@NavCurrent("UserProfiles")" asp-area="" asp-controller="UserProfiles" asp-action="Index">Users</a>
+                            </li>
+                        }
+                    </ul>
+
+                    <partial name="_LoginPartial" />
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main role="main" class="df-page">
+        <div class="container">
+            @RenderBody()
+        </div>
+    </main>
+
+    <footer class="df-footer">
+        <div class="container df-footer-inner">
+            <span class="df-footer-brand">
+                <span class="df-footer-dot" aria-hidden="true"></span>
+                DeskFlow · Helpdesk &amp; SLA management
+            </span>
+            <span>&copy; @DateTime.Now.Year DeskFlow · <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></span>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

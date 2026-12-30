@@ -1,0 +1,427 @@
+@using System.Globalization
+@using DeskFlow.Domain.Enums
+@model DeskFlow.Web.Models.SlaDashboardViewModel
+
+@{
+    ViewData["Title"] = "SLA Dashboard";
+    var d = Model.Dashboard;
+    var s = d.Summary;
+    var now = DateTime.UtcNow;
+
+    var frCompliance = SlaDisplay.Compliance(s.FirstResponseMet, s.FirstResponseBreached);
+    var resCompliance = SlaDisplay.Compliance(s.ResolutionMet, s.ResolutionBreached);
+    var priorities = Enum.GetValues<TicketPriority>().OrderByDescending(p => p).ToList();
+
+    string Width(decimal? value) => (value ?? 0m).ToString("0.#", CultureInfo.InvariantCulture);
+    var firstReplyNote = s.AvgFirstResponseMinutes is null
+        ? "No first replies yet"
+        : $"Avg first reply {SlaDisplay.Duration(s.AvgFirstResponseMinutes)}";
+}
+
+@functions {
+    private static string PriorityBadge(TicketPriority priority) => priority switch
+    {
+        TicketPriority.Critical => "bg-danger",
+        TicketPriority.High => "bg-warning",
+        TicketPriority.Medium => "bg-info",
+        _ => "bg-secondary"
+    };
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">SLA</p>
+        <h1 class="df-page-title">SLA dashboard</h1>
+        <p class="df-page-sub">
+            How the desk is doing against its first-response and resolution targets.
+            Showing <strong>@Model.RangeLabel.ToLowerInvariant()</strong> by ticket creation date.
+        </p>
+    </div>
+    <div class="df-page-actions">
+        <nav class="df-range" aria-label="Reporting range">
+            <a class="df-range-link@(Model.Days == 7 ? " is-active" : "")" asp-controller="SlaDashboard" asp-action="Index" asp-route-days="7" aria-current="@(Model.Days == 7 ? "true" : null)">7 days</a>
+            <a class="df-range-link@(Model.Days == 30 ? " is-active" : "")" asp-controller="SlaDashboard" asp-action="Index" asp-route-days="30" aria-current="@(Model.Days == 30 ? "true" : null)">30 days</a>
+            <a class="df-range-link@(Model.Days == 90 ? " is-active" : "")" asp-controller="SlaDashboard" asp-action="Index" asp-route-days="90" aria-current="@(Model.Days == 90 ? "true" : null)">90 days</a>
+            <a class="df-range-link@(Model.Days is null ? " is-active" : "")" asp-controller="SlaDashboard" asp-action="Index" aria-current="@(Model.Days is null ? "true" : null)">All time</a>
+        </nav>
+    </div>
+</div>
+
+@if (s.TotalTickets == 0)
+{
+    <div class="df-card">
+        <div class="df-empty">
+            <div class="df-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 19V5" />
+                    <path d="M4 19h16" />
+                    <path d="M8 15v-3" />
+                    <path d="M12 15V8" />
+                    <path d="M16 15v-5" />
+                </svg>
+            </div>
+            @if (Model.Days is not null)
+            {
+                <h3>No tickets in the last @Model.Days days</h3>
+                <p>Nothing was raised in this window. Widen the range to see earlier tickets and how they performed.</p>
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <a class="btn btn-primary" asp-controller="SlaDashboard" asp-action="Index">Show all time</a>
+                    <a class="btn btn-outline-primary" asp-controller="SlaDashboard" asp-action="Index" asp-route-days="30">Last 30 days</a>
+                </div>
+            }
+            else
+            {
+                <h3>No SLA data yet</h3>
+                <p>Once tickets start arriving, their first-response and resolution clocks are tracked here — with breaches, trends and tickets that need attention.</p>
+                <a class="btn btn-primary" asp-controller="Tickets" asp-action="Index">Go to tickets</a>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="df-kpis">
+        <div class="df-kpi">
+            <span class="df-kpi-label">First response SLA</span>
+            <span class="df-kpi-value @SlaDisplay.Tone(frCompliance)">@SlaDisplay.Percent(frCompliance)</span>
+            <div class="df-meter @SlaDisplay.Tone(frCompliance)" aria-hidden="true">
+                <span style="width:@(Width(frCompliance))%"></span>
+            </div>
+            <span class="df-kpi-sub">@s.FirstResponseMet met · @s.FirstResponseBreached breached · @s.FirstResponseWaiting waiting</span>
+        </div>
+
+        <div class="df-kpi">
+            <span class="df-kpi-label">Resolution SLA</span>
+            <span class="df-kpi-value @SlaDisplay.Tone(resCompliance)">@SlaDisplay.Percent(resCompliance)</span>
+            <div class="df-meter @SlaDisplay.Tone(resCompliance)" aria-hidden="true">
+                <span style="width:@(Width(resCompliance))%"></span>
+            </div>
+            <span class="df-kpi-sub">@s.ResolutionMet met · @s.ResolutionBreached breached · @s.ResolutionWaiting running</span>
+        </div>
+
+        <div class="df-kpi@(s.OpenBreachedTickets > 0 ? " is-danger" : "")">
+            <span class="df-kpi-label">Open tickets past target</span>
+            <span class="df-kpi-value">@s.OpenBreachedTickets</span>
+            @if (s.OpenBreachedTickets == 0)
+            {
+                <span class="df-kpi-sub">Every open ticket is inside its targets.</span>
+            }
+            else
+            {
+                <span class="df-kpi-sub">@s.OpenResolutionBreaches past resolution · @s.OpenResponseBreaches awaiting a first reply</span>
+            }
+        </div>
+
+        <div class="df-kpi">
+            <span class="df-kpi-label">Avg resolution time</span>
+            <span class="df-kpi-value">@SlaDisplay.Duration(s.AvgResolutionMinutes)</span>
+            <span class="df-kpi-sub">
+                @if (s.ResolvedTickets == 0)
+                {
+                    <text>No tickets resolved in this range yet</text>
+                }
+                else
+                {
+                    <text>@firstReplyNote · @s.ResolvedTickets resolved</text>
+                }
+            </span>
+        </div>
+    </div>
+
+    <div class="df-dash-grid">
+        <div class="df-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">By priority</h2>
+                <ul class="df-legend" aria-hidden="true">
+                    <li><span class="df-legend-dot is-met"></span>Met</li>
+                    <li><span class="df-legend-dot is-breached"></span>Breached</li>
+                    <li><span class="df-legend-dot is-waiting"></span>Waiting / running</li>
+                </ul>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle df-sla-table">
+                    <thead>
+                        <tr>
+                            <th>Priority</th>
+                            <th>Tickets</th>
+                            <th>First response</th>
+                            <th>Resolution</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var priority in priorities)
+                    {
+                        var row = d.ByPriority.FirstOrDefault(x => x.Priority == priority);
+                        <tr>
+                            <td><span class="badge @PriorityBadge(priority)">@priority</span></td>
+                            <td>
+                                @if (row is null)
+                                {
+                                    <span class="text-muted">0</span>
+                                }
+                                else
+                                {
+                                    <span class="df-cell-main">@row.Total</span>
+                                    <span class="df-cell-sub">@row.OpenTickets open</span>
+                                }
+                            </td>
+                            @if (row is null)
+                            {
+                                <td colspan="2" class="text-muted">No tickets in this range</td>
+                            }
+                            else
+                            {
+                                var fr = SlaDisplay.Compliance(row.FirstResponseMet, row.FirstResponseBreached);
+                                var res = SlaDisplay.Compliance(row.ResolutionMet, row.ResolutionBreached);
+                                <td>
+                                    <div class="df-metric">
+                                        <div class="df-metric-top">
+                                            <span class="df-metric-pct @SlaDisplay.Tone(fr)">@SlaDisplay.Percent(fr)</span>
+                                            <span class="df-metric-frac">@row.FirstResponseMet met · @row.FirstResponseBreached breached</span>
+                                        </div>
+                                        <partial name="_SlaSplit" model="new SlaSplitModel(row.FirstResponseMet, row.FirstResponseBreached, row.FirstResponseWaiting)" />
+                                        @if (row.FirstResponseWaiting > 0)
+                                        {
+                                            <span class="df-metric-sub">@row.FirstResponseWaiting waiting</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="df-metric">
+                                        <div class="df-metric-top">
+                                            <span class="df-metric-pct @SlaDisplay.Tone(res)">@SlaDisplay.Percent(res)</span>
+                                            <span class="df-metric-frac">@row.ResolutionMet met · @row.ResolutionBreached breached</span>
+                                        </div>
+                                        <partial name="_SlaSplit" model="new SlaSplitModel(row.ResolutionMet, row.ResolutionBreached, row.ResolutionWaiting)" />
+                                        @if (row.ResolutionWaiting > 0)
+                                        {
+                                            <span class="df-metric-sub">@row.ResolutionWaiting running</span>
+                                        }
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="df-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">By policy</h2>
+                <span class="df-card-sub">Targets as they applied to each ticket</span>
+            </div>
+            <div class="df-card-body">
+                @if (d.ByPolicy.Count == 0)
+                {
+                    <p class="text-muted mb-0">No SLA policies are configured yet.</p>
+                }
+                else
+                {
+                    <ul class="df-policy-list">
+                        @foreach (var policy in d.ByPolicy)
+                        {
+                            var fr = SlaDisplay.Compliance(policy.FirstResponseMet, policy.FirstResponseBreached);
+                            var res = SlaDisplay.Compliance(policy.ResolutionMet, policy.ResolutionBreached);
+                            <li class="df-policy-item">
+                                <div class="df-policy-head">
+                                    <span class="df-policy-name">@policy.PolicyName</span>
+                                    <span class="badge @PriorityBadge(policy.Priority)">@policy.Priority</span>
+                                    @if (!policy.IsPolicyActive)
+                                    {
+                                        <span class="badge bg-secondary">Inactive</span>
+                                    }
+                                    <span class="df-policy-count">@policy.Total @(policy.Total == 1 ? "ticket" : "tickets")</span>
+                                </div>
+                                @if (policy.Total == 0)
+                                {
+                                    <p class="df-policy-empty">No tickets created with this policy in range.</p>
+                                }
+                                else
+                                {
+                                    <div class="df-policy-row">
+                                        <span class="df-policy-row-label">First response</span>
+                                        <partial name="_SlaSplit" model="new SlaSplitModel(policy.FirstResponseMet, policy.FirstResponseBreached, policy.FirstResponseWaiting)" />
+                                        <span class="df-policy-row-pct @SlaDisplay.Tone(fr)">@SlaDisplay.Percent(fr)</span>
+                                    </div>
+                                    <div class="df-policy-row">
+                                        <span class="df-policy-row-label">Resolution</span>
+                                        <partial name="_SlaSplit" model="new SlaSplitModel(policy.ResolutionMet, policy.ResolutionBreached, policy.ResolutionWaiting)" />
+                                        <span class="df-policy-row-pct @SlaDisplay.Tone(res)">@SlaDisplay.Percent(res)</span>
+                                    </div>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="df-card mb-4">
+        <div class="df-card-head">
+            <h2 class="df-card-title">Needs attention</h2>
+            <span class="df-card-sub">Open tickets past target or due within the next hour</span>
+        </div>
+        @if (d.Attention.Count == 0)
+        {
+            <div class="df-card-body">
+                <p class="text-muted mb-0">Nothing needs attention right now — every open ticket is inside its targets.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle df-sla-table df-sla-table-wide">
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Subject</th>
+                            <th>Priority</th>
+                            <th>Assignee</th>
+                            <th>Next target</th>
+                            <th>Due (UTC)</th>
+                            <th>Clock</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var item in d.Attention)
+                    {
+                        <tr>
+                            <td>
+                                <a class="df-ticket-link df-mono df-nowrap" asp-controller="Tickets" asp-action="Details" asp-route-id="@item.Id">@item.TicketNumber</a>
+                            </td>
+                            <td>
+                                <a class="df-ticket-link df-cell-clip" asp-controller="Tickets" asp-action="Details" asp-route-id="@item.Id" title="@item.Subject">@item.Subject</a>
+                                <span class="df-cell-sub">@item.Status</span>
+                            </td>
+                            <td><span class="badge @PriorityBadge(item.Priority)">@item.Priority</span></td>
+                            <td>
+                                @if (string.IsNullOrWhiteSpace(item.AssigneeName))
+                                {
+                                    <span class="text-muted">Unassigned</span>
+                                }
+                                else
+                                {
+                                    @item.AssigneeName
+                                }
+                            </td>
+                            <td class="df-nowrap">@(item.IsWaitingForFirstResponse ? "First response" : "Resolution")</td>
+                            <td class="df-nowrap text-muted">@item.NextDueAtUtc.ToString("d MMM, HH:mm")</td>
+                            <td class="df-nowrap">
+                                @if (item.IsNextOverdue)
+                                {
+                                    <span class="badge bg-danger">@SlaDisplay.Countdown(item.NextDueAtUtc, true, now)</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning">@SlaDisplay.Countdown(item.NextDueAtUtc, false, now)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="df-dash-grid">
+        <div class="df-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">Breach log</h2>
+                <span class="df-card-sub">Most recent first · up to 10</span>
+            </div>
+            @if (d.RecentBreaches.Count == 0)
+            {
+                <div class="df-card-body">
+                    <p class="text-muted mb-0">No first-response or resolution targets have been breached in this range. Keep it that way.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table align-middle df-sla-table df-sla-table-wide">
+                        <thead>
+                            <tr>
+                                <th>Ticket</th>
+                                <th>Target</th>
+                                <th>Due (UTC)</th>
+                                <th>Actual (UTC)</th>
+                                <th>Late by</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var breach in d.RecentBreaches)
+                        {
+                            <tr>
+                                <td>
+                                    <a class="df-ticket-link df-mono df-nowrap" asp-controller="Tickets" asp-action="Details" asp-route-id="@breach.TicketId">@breach.TicketNumber</a>
+                                    <span class="df-cell-sub df-cell-clip" title="@breach.Subject">@breach.Subject</span>
+                                </td>
+                                <td>
+                                    @if (breach.Target == SlaTarget.FirstResponse)
+                                    {
+                                        <span class="badge bg-info">First response</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning">Resolution</span>
+                                    }
+                                </td>
+                                <td class="df-nowrap text-muted">@breach.DueAtUtc.ToString("d MMM, HH:mm")</td>
+                                <td class="df-nowrap@(breach.ActualAtUtc is null ? " text-muted" : "")">
+                                    @if (breach.ActualAtUtc is not null)
+                                    {
+                                        @breach.ActualAtUtc.Value.ToString("d MMM, HH:mm")
+                                    }
+                                    else if (breach.IsTicketResolved)
+                                    {
+                                        <text>No reply given</text>
+                                    }
+                                    else
+                                    {
+                                        <text>Not yet</text>
+                                    }
+                                </td>
+                                <td class="df-nowrap fw-semibold@(breach.SecondsLate > 0 ? " text-danger" : " text-muted")">@SlaDisplay.LateBy(breach.SecondsLate)</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <div class="df-card df-side-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">How targets are measured</h2>
+            </div>
+            <div class="df-card-body">
+                <h3 class="df-side-title">First response</h3>
+                <p class="df-side-note">
+                    Recorded when an admin or agent posts the first <strong>public reply</strong> on a ticket.
+                    Internal notes don't count.
+                </p>
+                <ul class="df-side-list">
+                    <li><strong>Met</strong> — replied before the target ran out.</li>
+                    <li><strong>Breached</strong> — replied late, or the target passed without a reply.</li>
+                    <li><strong>Waiting</strong> — no reply yet and still inside the target.</li>
+                </ul>
+
+                <h3 class="df-side-title">Resolution</h3>
+                <ul class="df-side-list mb-0">
+                    <li><strong>Met</strong> — resolved before the target ran out.</li>
+                    <li><strong>Breached</strong> — resolved late, or still open past the target.</li>
+                    <li><strong>Running</strong> — open and inside the target.</li>
+                </ul>
+
+                <p class="df-side-note mt-3 mb-0">
+                    Compliance is met ÷ (met + breached); tickets that are still waiting are left out until their
+                    target is reached. Each ticket keeps the deadlines from the policy that was active when it was created.
+                </p>
+            </div>
+        </div>
+    </div>
+}

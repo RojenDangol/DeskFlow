@@ -1,0 +1,1562 @@
+USE [DeskFlowDb];
+GO
+
+-- Required by SQL Server filtered indexes on ASP.NET Identity tables.
+SET QUOTED_IDENTIFIER ON;
+GO
+SET ANSI_NULLS ON;
+GO
+
+-- Identity role seeding (stored in the database layer, not in C# code)
+CREATE OR ALTER PROCEDURE dbo.sp_Identity_SeedRoles
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetRoles WHERE NormalizedName = N'ADMINISTRATOR')
+        INSERT INTO dbo.AspNetRoles (Id, Name, NormalizedName, ConcurrencyStamp)
+        VALUES (NEWID(), N'Administrator', N'ADMINISTRATOR', CONVERT(NVARCHAR(100), NEWID()));
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetRoles WHERE NormalizedName = N'AGENT')
+        INSERT INTO dbo.AspNetRoles (Id, Name, NormalizedName, ConcurrencyStamp)
+        VALUES (NEWID(), N'Agent', N'AGENT', CONVERT(NVARCHAR(100), NEWID()));
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetRoles WHERE NormalizedName = N'CUSTOMER')
+        INSERT INTO dbo.AspNetRoles (Id, Name, NormalizedName, ConcurrencyStamp)
+        VALUES (NEWID(), N'Customer', N'CUSTOMER', CONVERT(NVARCHAR(100), NEWID()));
+END
+GO
+
+-- Assigns an existing Identity role to an existing registered user.
+CREATE OR ALTER PROCEDURE dbo.sp_Identity_AssignRoleByEmail
+    @Email    NVARCHAR(256),
+    @RoleName NVARCHAR(256)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @UserId   NVARCHAR(450);
+    DECLARE @RoleId   NVARCHAR(450);
+    DECLARE @NormalizedEmail NVARCHAR(256) = UPPER(@Email);
+    DECLARE @NormalizedRoleName NVARCHAR(256) = UPPER(@RoleName);
+
+    SELECT @UserId = Id FROM dbo.AspNetUsers WHERE NormalizedEmail = @NormalizedEmail;
+    SELECT @RoleId = Id FROM dbo.AspNetRoles WHERE NormalizedName = @NormalizedRoleName;
+
+    IF @UserId IS NULL OR @RoleId IS NULL
+    BEGIN
+        RAISERROR(N'User or role was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUserRoles WHERE UserId = @UserId AND RoleId = @RoleId)
+        INSERT INTO dbo.AspNetUserRoles (UserId, RoleId)
+        VALUES (@UserId, @RoleId);
+END
+GO
+
+-- Category CRUD stored procedures
+CREATE OR ALTER PROCEDURE dbo.sp_Category_GetAll
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT Id, Name, Description, IsActive, CreatedAtUtc, UpdatedAtUtc
+    FROM dbo.Categories
+    ORDER BY Name;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Category_GetById
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT Id, Name, Description, IsActive, CreatedAtUtc, UpdatedAtUtc
+    FROM dbo.Categories
+    WHERE Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Category_Create
+    @Name        NVARCHAR(100),
+    @Description NVARCHAR(500) = NULL,
+    @Id          INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO dbo.Categories (Name, Description, IsActive)
+    VALUES (@Name, @Description, 1);
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Category_Update
+    @Id          INT,
+    @Name        NVARCHAR(100),
+    @Description NVARCHAR(500) = NULL,
+    @IsActive    BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.Categories
+    SET Name = @Name,
+        Description = @Description,
+        IsActive = @IsActive,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Category_Deactivate
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.Categories
+    SET IsActive = 0,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Category_Seed
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Name = N'Hardware')
+        INSERT INTO dbo.Categories (Name, Description, IsActive)
+        VALUES (N'Hardware', N'Hardware and device related issues', 1);
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Name = N'Software')
+        INSERT INTO dbo.Categories (Name, Description, IsActive)
+        VALUES (N'Software', N'Application and software related issues', 1);
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Name = N'Network')
+        INSERT INTO dbo.Categories (Name, Description, IsActive)
+        VALUES (N'Network', N'Connectivity and network related issues', 1);
+END
+GO
+
+-- User profile stored procedures (profiles are linked to AspNetUsers)
+CREATE OR ALTER PROCEDURE dbo.sp_UserProfile_GetAll
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        u.Id AS UserId,
+        u.Email,
+        ISNULL(p.FullName, N'') AS FullName,
+        p.Department,
+        p.JobTitle,
+        ISNULL(p.IsActive, 1) AS IsActive,
+        p.CreatedAtUtc,
+        p.UpdatedAtUtc,
+        ISNULL(STRING_AGG(r.Name, N', '), N'') AS Roles
+    FROM dbo.AspNetUsers u
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
+    LEFT JOIN dbo.AspNetUserRoles ur ON ur.UserId = u.Id
+    LEFT JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+    GROUP BY u.Id, u.Email, p.FullName, p.Department, p.JobTitle, p.IsActive, p.CreatedAtUtc, p.UpdatedAtUtc
+    ORDER BY ISNULL(p.FullName, u.Email);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_UserProfile_GetByUserId
+    @UserId NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        u.Id AS UserId,
+        u.Email,
+        ISNULL(p.FullName, N'') AS FullName,
+        p.Department,
+        p.JobTitle,
+        ISNULL(p.IsActive, 1) AS IsActive,
+        p.CreatedAtUtc,
+        p.UpdatedAtUtc,
+        (SELECT ISNULL(STRING_AGG(r.Name, N', '), N'')
+         FROM dbo.AspNetUserRoles ur
+         INNER JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+         WHERE ur.UserId = u.Id) AS Roles
+    FROM dbo.AspNetUsers u
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
+    WHERE u.Id = @UserId;
+END
+GO
+
+-- Administrator upsert of a user's profile.
+CREATE OR ALTER PROCEDURE dbo.sp_UserProfile_Save
+    @UserId     NVARCHAR(450),
+    @FullName   NVARCHAR(200),
+    @Department NVARCHAR(100) = NULL,
+    @JobTitle   NVARCHAR(100) = NULL,
+    @IsActive   BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers WHERE Id = @UserId)
+    BEGIN
+        RAISERROR(N'User was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF EXISTS (SELECT 1 FROM dbo.UserProfiles WHERE UserId = @UserId)
+    BEGIN
+        UPDATE dbo.UserProfiles
+        SET FullName = @FullName,
+            Department = @Department,
+            JobTitle = @JobTitle,
+            IsActive = @IsActive,
+            UpdatedAtUtc = SYSUTCDATETIME()
+        WHERE UserId = @UserId;
+    END
+    ELSE
+    BEGIN
+        INSERT INTO dbo.UserProfiles (UserId, FullName, Department, JobTitle, IsActive)
+        VALUES (@UserId, @FullName, @Department, @JobTitle, @IsActive);
+    END
+END
+GO
+
+-- Self-service update: a user can edit their own name/department/title, never IsActive.
+CREATE OR ALTER PROCEDURE dbo.sp_UserProfile_UpdateSelf
+    @UserId     NVARCHAR(450),
+    @FullName   NVARCHAR(200),
+    @Department NVARCHAR(100) = NULL,
+    @JobTitle   NVARCHAR(100) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers WHERE Id = @UserId)
+    BEGIN
+        RAISERROR(N'User was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF EXISTS (SELECT 1 FROM dbo.UserProfiles WHERE UserId = @UserId)
+    BEGIN
+        UPDATE dbo.UserProfiles
+        SET FullName = @FullName,
+            Department = @Department,
+            JobTitle = @JobTitle,
+            UpdatedAtUtc = SYSUTCDATETIME()
+        WHERE UserId = @UserId;
+    END
+    ELSE
+    BEGIN
+        INSERT INTO dbo.UserProfiles (UserId, FullName, Department, JobTitle, IsActive)
+        VALUES (@UserId, @FullName, @Department, @JobTitle, 1);
+    END
+END
+GO
+
+-- SLA policy stored procedures (Priority: 1 = Low, 2 = Medium, 3 = High, 4 = Critical)
+CREATE OR ALTER PROCEDURE dbo.sp_SlaPolicy_GetAll
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT Id, Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive, CreatedAtUtc, UpdatedAtUtc
+    FROM dbo.SlaPolicies
+    ORDER BY Priority, Name;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_SlaPolicy_GetById
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT Id, Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive, CreatedAtUtc, UpdatedAtUtc
+    FROM dbo.SlaPolicies
+    WHERE Id = @Id;
+END
+GO
+
+-- Used when creating a ticket to resolve its response/resolution targets.
+CREATE OR ALTER PROCEDURE dbo.sp_SlaPolicy_GetActiveByPriority
+    @Priority TINYINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT TOP (1) Id, Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive, CreatedAtUtc, UpdatedAtUtc
+    FROM dbo.SlaPolicies
+    WHERE Priority = @Priority AND IsActive = 1
+    ORDER BY Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_SlaPolicy_Create
+    @Name                 NVARCHAR(100),
+    @Priority             TINYINT,
+    @FirstResponseMinutes INT,
+    @ResolutionMinutes    INT,
+    @IsActive             BIT = 1,
+    @Id                   INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Name = @Name)
+    BEGIN
+        RAISERROR(N'An SLA policy with this name already exists.', 16, 1);
+        RETURN;
+    END
+
+    IF @IsActive = 1 AND EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Priority = @Priority AND IsActive = 1)
+    BEGIN
+        RAISERROR(N'An active SLA policy for this priority already exists.', 16, 1);
+        RETURN;
+    END
+
+    INSERT INTO dbo.SlaPolicies (Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive)
+    VALUES (@Name, @Priority, @FirstResponseMinutes, @ResolutionMinutes, @IsActive);
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_SlaPolicy_Update
+    @Id                   INT,
+    @Name                 NVARCHAR(100),
+    @Priority             TINYINT,
+    @FirstResponseMinutes INT,
+    @ResolutionMinutes    INT,
+    @IsActive             BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Name = @Name AND Id <> @Id)
+    BEGIN
+        RAISERROR(N'An SLA policy with this name already exists.', 16, 1);
+        RETURN 0;
+    END
+
+    IF @IsActive = 1 AND EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Priority = @Priority AND IsActive = 1 AND Id <> @Id)
+    BEGIN
+        RAISERROR(N'An active SLA policy for this priority already exists.', 16, 1);
+        RETURN 0;
+    END
+
+    UPDATE dbo.SlaPolicies
+    SET Name = @Name,
+        Priority = @Priority,
+        FirstResponseMinutes = @FirstResponseMinutes,
+        ResolutionMinutes = @ResolutionMinutes,
+        IsActive = @IsActive,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_SlaPolicy_Deactivate
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.SlaPolicies
+    SET IsActive = 0,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_SlaPolicy_Seed
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Priority = 1)
+        INSERT INTO dbo.SlaPolicies (Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive)
+        VALUES (N'Low Priority SLA', 1, 480, 2880, 1);
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Priority = 2)
+        INSERT INTO dbo.SlaPolicies (Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive)
+        VALUES (N'Medium Priority SLA', 2, 240, 1440, 1);
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Priority = 3)
+        INSERT INTO dbo.SlaPolicies (Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive)
+        VALUES (N'High Priority SLA', 3, 60, 480, 1);
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.SlaPolicies WHERE Priority = 4)
+        INSERT INTO dbo.SlaPolicies (Name, Priority, FirstResponseMinutes, ResolutionMinutes, IsActive)
+        VALUES (N'Critical Priority SLA', 4, 15, 240, 1);
+END
+GO
+
+-- Ticket stored procedures
+-- Status: 1 = New, 2 = Open, 3 = InProgress, 4 = Pending, 5 = Resolved, 6 = Closed
+CREATE OR ALTER PROCEDURE dbo.sp_Ticket_Create
+    @Subject       NVARCHAR(200),
+    @Description   NVARCHAR(MAX),
+    @Priority      TINYINT,
+    @CategoryId    INT = NULL,
+    @RequesterId   NVARCHAR(450),
+    @Id            INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers WHERE Id = @RequesterId)
+    BEGIN
+        RAISERROR(N'Requester was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = @CategoryId AND IsActive = 1)
+    BEGIN
+        RAISERROR(N'Selected category was not found or is inactive.', 16, 1);
+        RETURN;
+    END
+
+    DECLARE @SlaPolicyId INT, @FirstResponseMinutes INT, @ResolutionMinutes INT;
+
+    SELECT TOP (1)
+        @SlaPolicyId = Id,
+        @FirstResponseMinutes = FirstResponseMinutes,
+        @ResolutionMinutes = ResolutionMinutes
+    FROM dbo.SlaPolicies
+    WHERE Priority = @Priority AND IsActive = 1
+    ORDER BY Id;
+
+    IF @SlaPolicyId IS NULL
+    BEGIN
+        RAISERROR(N'No active SLA policy is configured for this priority.', 16, 1);
+        RETURN;
+    END
+
+    DECLARE @Now DATETIME2(7) = SYSUTCDATETIME();
+    DECLARE @TicketNumber NVARCHAR(20) =
+        N'TKT-' + RIGHT(N'000000' + CAST(NEXT VALUE FOR dbo.TicketNumberSequence AS NVARCHAR(10)), 6);
+
+    INSERT INTO dbo.Tickets
+    (
+        TicketNumber, Subject, Description, Status, Priority, CategoryId, RequesterId,
+        SlaPolicyId, FirstResponseDueAtUtc, ResolutionDueAtUtc
+    )
+    VALUES
+    (
+        @TicketNumber, @Subject, @Description, 1, @Priority, @CategoryId, @RequesterId,
+        @SlaPolicyId,
+        DATEADD(MINUTE, @FirstResponseMinutes, @Now),
+        DATEADD(MINUTE, @ResolutionMinutes, @Now)
+    );
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+
+    -- Let the service desk know a new ticket is waiting to be triaged.
+    DECLARE @RequesterName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @RequesterId);
+    DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+
+    INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+    SELECT
+        u.Id,
+        @Id,
+        1,
+        LEFT(N'New ' + @PriorityLabel + N' ticket ' + @TicketNumber, 160),
+        LEFT(@RequesterName + N' raised a ' + @PriorityLabel + N'-priority ticket: ' + @Subject, 400)
+    FROM dbo.AspNetUsers u
+    WHERE u.Id <> @RequesterId
+      AND EXISTS
+      (
+          SELECT 1
+          FROM dbo.AspNetUserRoles ur
+          INNER JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+          WHERE ur.UserId = u.Id AND r.NormalizedName IN (N'ADMINISTRATOR', N'AGENT')
+      );
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Ticket_GetAll
+    @RequesterId NVARCHAR(450) = NULL,
+    @Status      TINYINT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        t.Id,
+        t.TicketNumber,
+        t.Subject,
+        t.Description,
+        t.Status,
+        t.Priority,
+        t.CategoryId,
+        c.Name AS CategoryName,
+        t.RequesterId,
+        ISNULL(rp.FullName, ru.Email) AS RequesterName,
+        ru.Email AS RequesterEmail,
+        t.AssigneeId,
+        ISNULL(ap.FullName, au.Email) AS AssigneeName,
+        t.FirstResponseDueAtUtc,
+        t.FirstRespondedAtUtc,
+        t.ResolutionDueAtUtc,
+        t.ResolvedAtUtc,
+        t.ClosedAtUtc,
+        t.CreatedAtUtc,
+        t.UpdatedAtUtc,
+        CAST(CASE WHEN t.FirstRespondedAtUtc IS NULL AND t.ResolvedAtUtc IS NULL AND t.FirstResponseDueAtUtc < SYSUTCDATETIME() THEN 1 ELSE 0 END AS BIT) AS IsFirstResponseOverdue,
+        CAST(CASE WHEN t.ResolutionDueAtUtc < SYSUTCDATETIME() AND t.ResolvedAtUtc IS NULL THEN 1 ELSE 0 END AS BIT) AS IsOverdue
+    FROM dbo.Tickets t
+    INNER JOIN dbo.AspNetUsers ru ON ru.Id = t.RequesterId
+    LEFT JOIN dbo.UserProfiles rp ON rp.UserId = t.RequesterId
+    LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+    LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+    LEFT JOIN dbo.Categories c ON c.Id = t.CategoryId
+    WHERE (@RequesterId IS NULL OR t.RequesterId = @RequesterId)
+      AND (@Status IS NULL OR t.Status = @Status)
+    ORDER BY t.CreatedAtUtc DESC;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Ticket_GetById
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        t.Id,
+        t.TicketNumber,
+        t.Subject,
+        t.Description,
+        t.Status,
+        t.Priority,
+        t.CategoryId,
+        c.Name AS CategoryName,
+        t.RequesterId,
+        ISNULL(rp.FullName, ru.Email) AS RequesterName,
+        ru.Email AS RequesterEmail,
+        t.AssigneeId,
+        ISNULL(ap.FullName, au.Email) AS AssigneeName,
+        t.FirstResponseDueAtUtc,
+        t.FirstRespondedAtUtc,
+        t.ResolutionDueAtUtc,
+        t.ResolvedAtUtc,
+        t.ClosedAtUtc,
+        t.CreatedAtUtc,
+        t.UpdatedAtUtc,
+        CAST(CASE WHEN t.FirstRespondedAtUtc IS NULL AND t.ResolvedAtUtc IS NULL AND t.FirstResponseDueAtUtc < SYSUTCDATETIME() THEN 1 ELSE 0 END AS BIT) AS IsFirstResponseOverdue,
+        CAST(CASE WHEN t.ResolutionDueAtUtc < SYSUTCDATETIME() AND t.ResolvedAtUtc IS NULL THEN 1 ELSE 0 END AS BIT) AS IsOverdue
+    FROM dbo.Tickets t
+    INNER JOIN dbo.AspNetUsers ru ON ru.Id = t.RequesterId
+    LEFT JOIN dbo.UserProfiles rp ON rp.UserId = t.RequesterId
+    LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+    LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+    LEFT JOIN dbo.Categories c ON c.Id = t.CategoryId
+    WHERE t.Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Ticket_GetAssignableAgents
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT DISTINCT
+        u.Id AS UserId,
+        ISNULL(p.FullName, u.Email) AS DisplayName,
+        u.Email
+    FROM dbo.AspNetUsers u
+    INNER JOIN dbo.AspNetUserRoles ur ON ur.UserId = u.Id
+    INNER JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
+    WHERE r.NormalizedName IN (N'ADMINISTRATOR', N'AGENT')
+    ORDER BY DisplayName;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Ticket_Assign
+    @Id         INT,
+    @AssigneeId NVARCHAR(450),
+    @ActorId    NVARCHAR(450) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers WHERE Id = @AssigneeId)
+    BEGIN
+        RAISERROR(N'Assignee was not found.', 16, 1);
+        RETURN 0;
+    END
+
+    IF NOT EXISTS
+    (
+        SELECT 1
+        FROM dbo.AspNetUserRoles ur
+        INNER JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+        WHERE ur.UserId = @AssigneeId AND r.NormalizedName IN (N'ADMINISTRATOR', N'AGENT')
+    )
+    BEGIN
+        RAISERROR(N'Assignee must be an Administrator or Agent.', 16, 1);
+        RETURN 0;
+    END
+
+    DECLARE @TicketNumber NVARCHAR(20), @Subject NVARCHAR(200), @Priority TINYINT, @PreviousAssigneeId NVARCHAR(450);
+
+    SELECT
+        @TicketNumber = TicketNumber,
+        @Subject = Subject,
+        @Priority = Priority,
+        @PreviousAssigneeId = AssigneeId
+    FROM dbo.Tickets
+    WHERE Id = @Id;
+
+    UPDATE dbo.Tickets
+    SET AssigneeId = @AssigneeId,
+        Status = CASE WHEN Status = 1 THEN 2 ELSE Status END,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    DECLARE @Updated INT = @@ROWCOUNT;
+
+    -- Tell the new assignee when the ticket actually changed hands (never notify the person doing the assigning).
+    IF @Updated > 0
+       AND (@PreviousAssigneeId IS NULL OR @PreviousAssigneeId <> @AssigneeId)
+       AND (@ActorId IS NULL OR @ActorId <> @AssigneeId)
+    BEGIN
+        DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+
+        INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+        VALUES
+        (
+            @AssigneeId,
+            @Id,
+            2,
+            LEFT(N'Assigned to you: ' + @TicketNumber, 160),
+            LEFT(@Subject + N' ' + NCHAR(183) + N' ' + @PriorityLabel + N' priority', 400)
+        );
+    END
+
+    RETURN @Updated;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Ticket_ChangeStatus
+    @Id      INT,
+    @Status  TINYINT,
+    @ActorId NVARCHAR(450) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @Status NOT BETWEEN 1 AND 6
+    BEGIN
+        RAISERROR(N'Invalid ticket status.', 16, 1);
+        RETURN 0;
+    END
+
+    DECLARE @TicketNumber NVARCHAR(20), @Subject NVARCHAR(200), @RequesterId NVARCHAR(450), @PreviousStatus TINYINT;
+
+    SELECT
+        @TicketNumber = TicketNumber,
+        @Subject = Subject,
+        @RequesterId = RequesterId,
+        @PreviousStatus = Status
+    FROM dbo.Tickets
+    WHERE Id = @Id;
+
+    UPDATE dbo.Tickets
+    SET Status = @Status,
+        ResolvedAtUtc = CASE
+            WHEN @Status IN (5, 6) THEN ISNULL(ResolvedAtUtc, SYSUTCDATETIME())
+            ELSE NULL
+        END,
+        ClosedAtUtc = CASE
+            WHEN @Status = 6 THEN ISNULL(ClosedAtUtc, SYSUTCDATETIME())
+            ELSE NULL
+        END,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    DECLARE @Updated INT = @@ROWCOUNT;
+
+    -- Keep the requester informed when their ticket moves to a new status.
+    IF @Updated > 0
+       AND @PreviousStatus <> @Status
+       AND (@ActorId IS NULL OR @ActorId <> @RequesterId)
+    BEGIN
+        DECLARE @StatusLabel NVARCHAR(20) = CASE @Status
+            WHEN 2 THEN N'Open'
+            WHEN 3 THEN N'In progress'
+            WHEN 4 THEN N'Pending'
+            WHEN 5 THEN N'Resolved'
+            WHEN 6 THEN N'Closed'
+            ELSE N'New' END;
+
+        DECLARE @ActorName NVARCHAR(256) = NULL;
+        IF @ActorId IS NOT NULL
+            SELECT @ActorName = ISNULL(p.FullName, u.Email)
+            FROM dbo.AspNetUsers u
+            LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
+            WHERE u.Id = @ActorId;
+
+        INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+        VALUES
+        (
+            @RequesterId,
+            @Id,
+            4,
+            LEFT(@TicketNumber + N' is now ' + @StatusLabel, 160),
+            LEFT(@Subject + CASE WHEN @ActorName IS NOT NULL THEN N' ' + NCHAR(183) + N' updated by ' + @ActorName ELSE N'' END, 400)
+        );
+    END
+
+    RETURN @Updated;
+END
+GO
+
+-- Ticket comment stored procedures.
+-- Internal notes (IsInternal = 1) are staff-only and are filtered out in SQL when @IncludeInternal = 0.
+CREATE OR ALTER PROCEDURE dbo.sp_TicketComment_GetByTicket
+    @TicketId        INT,
+    @IncludeInternal BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        c.Id,
+        c.TicketId,
+        c.AuthorId,
+        ISNULL(p.FullName, u.Email) AS AuthorName,
+        u.Email AS AuthorEmail,
+        c.Body,
+        c.IsInternal,
+        c.CreatedAtUtc,
+        c.UpdatedAtUtc
+    FROM dbo.TicketComments c
+    INNER JOIN dbo.AspNetUsers u ON u.Id = c.AuthorId
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = c.AuthorId
+    WHERE c.TicketId = @TicketId
+      AND (@IncludeInternal = 1 OR c.IsInternal = 0)
+    ORDER BY c.CreatedAtUtc, c.Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TicketComment_GetById
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        c.Id,
+        c.TicketId,
+        c.AuthorId,
+        ISNULL(p.FullName, u.Email) AS AuthorName,
+        u.Email AS AuthorEmail,
+        c.Body,
+        c.IsInternal,
+        c.CreatedAtUtc,
+        c.UpdatedAtUtc
+    FROM dbo.TicketComments c
+    INNER JOIN dbo.AspNetUsers u ON u.Id = c.AuthorId
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = c.AuthorId
+    WHERE c.Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TicketComment_Create
+    @TicketId   INT,
+    @AuthorId   NVARCHAR(450),
+    @Body       NVARCHAR(MAX),
+    @IsInternal BIT = 0,
+    @Id         INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Tickets WHERE Id = @TicketId)
+    BEGIN
+        RAISERROR(N'Ticket was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers WHERE Id = @AuthorId)
+    BEGIN
+        RAISERROR(N'Comment author was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF LEN(LTRIM(RTRIM(@Body))) = 0
+    BEGIN
+        RAISERROR(N'Comment cannot be empty.', 16, 1);
+        RETURN;
+    END
+
+    DECLARE @AuthorIsStaff BIT =
+        CASE WHEN EXISTS
+        (
+            SELECT 1
+            FROM dbo.AspNetUserRoles ur
+            INNER JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+            WHERE ur.UserId = @AuthorId AND r.NormalizedName IN (N'ADMINISTRATOR', N'AGENT')
+        ) THEN 1 ELSE 0 END;
+
+    IF @IsInternal = 1 AND @AuthorIsStaff = 0
+    BEGIN
+        RAISERROR(N'Only staff can add internal notes.', 16, 1);
+        RETURN;
+    END
+
+    DECLARE @Now DATETIME2(7) = SYSUTCDATETIME();
+
+    INSERT INTO dbo.TicketComments (TicketId, AuthorId, Body, IsInternal, CreatedAtUtc)
+    VALUES (@TicketId, @AuthorId, LTRIM(RTRIM(@Body)), @IsInternal, @Now);
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+
+    -- The first public reply from staff records the ticket's first response time (used by SLA reporting).
+    IF @IsInternal = 0 AND @AuthorIsStaff = 1
+    BEGIN
+        UPDATE dbo.Tickets
+        SET FirstRespondedAtUtc = @Now,
+            UpdatedAtUtc = @Now
+        WHERE Id = @TicketId
+          AND FirstRespondedAtUtc IS NULL;
+    END
+
+    -- Notify the other side of the conversation (never the author).
+    DECLARE @TicketNumber NVARCHAR(20), @RequesterId NVARCHAR(450), @AssigneeId NVARCHAR(450);
+    SELECT @TicketNumber = TicketNumber, @RequesterId = RequesterId, @AssigneeId = AssigneeId
+    FROM dbo.Tickets
+    WHERE Id = @TicketId;
+
+    DECLARE @AuthorName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @AuthorId);
+    DECLARE @CleanBody NVARCHAR(MAX) = REPLACE(REPLACE(LTRIM(RTRIM(@Body)), CHAR(13), N' '), CHAR(10), N' ');
+    DECLARE @Snippet NVARCHAR(200) = LEFT(@CleanBody, 160) + CASE WHEN LEN(@CleanBody) > 160 THEN NCHAR(8230) ELSE N'' END;
+    DECLARE @ReplyMessage NVARCHAR(400) = LEFT(@AuthorName + N': ' + @Snippet, 400);
+
+    IF @IsInternal = 1
+    BEGIN
+        -- Internal notes are staff-only, so only the assignee is told about them.
+        IF @AssigneeId IS NOT NULL AND @AssigneeId <> @AuthorId
+        BEGIN
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            VALUES (@AssigneeId, @TicketId, 3, LEFT(N'Internal note on ' + @TicketNumber, 160), @ReplyMessage);
+        END
+    END
+    ELSE IF @AuthorIsStaff = 1
+    BEGIN
+        IF @RequesterId <> @AuthorId
+        BEGIN
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            VALUES (@RequesterId, @TicketId, 3, LEFT(N'Support replied to ' + @TicketNumber, 160), @ReplyMessage);
+        END
+
+        IF @AssigneeId IS NOT NULL AND @AssigneeId <> @AuthorId AND @AssigneeId <> @RequesterId
+        BEGIN
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            VALUES (@AssigneeId, @TicketId, 3, LEFT(N'New reply on ' + @TicketNumber, 160), @ReplyMessage);
+        END
+    END
+    ELSE
+    BEGIN
+        IF @AssigneeId IS NOT NULL
+        BEGIN
+            IF @AssigneeId <> @AuthorId
+            BEGIN
+                INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+                VALUES (@AssigneeId, @TicketId, 3, LEFT(N'New reply on ' + @TicketNumber, 160), @ReplyMessage);
+            END
+        END
+        ELSE
+        BEGIN
+            -- Nobody owns the ticket yet, so every staff member hears about the reply.
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            SELECT u.Id, @TicketId, 3, LEFT(N'New reply on ' + @TicketNumber, 160), @ReplyMessage
+            FROM dbo.AspNetUsers u
+            WHERE u.Id <> @AuthorId
+              AND EXISTS
+              (
+                  SELECT 1
+                  FROM dbo.AspNetUserRoles ur
+                  INNER JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+                  WHERE ur.UserId = u.Id AND r.NormalizedName IN (N'ADMINISTRATOR', N'AGENT')
+              );
+        END
+    END
+END
+GO
+
+-- Authors may delete their own comments; Administrators may delete any comment.
+CREATE OR ALTER PROCEDURE dbo.sp_TicketComment_Delete
+    @Id      INT,
+    @UserId  NVARCHAR(450),
+    @IsAdmin BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DELETE FROM dbo.TicketComments
+    WHERE Id = @Id
+      AND (AuthorId = @UserId OR @IsAdmin = 1);
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+-- Ticket attachment stored procedures (metadata only; file bytes live in attachment storage).
+CREATE OR ALTER PROCEDURE dbo.sp_TicketAttachment_GetByTicket
+    @TicketId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        a.Id,
+        a.TicketId,
+        a.UploadedById,
+        ISNULL(p.FullName, u.Email) AS UploadedByName,
+        a.FileName,
+        a.StoredFileName,
+        a.ContentType,
+        a.FileSizeBytes,
+        a.CreatedAtUtc
+    FROM dbo.TicketAttachments a
+    INNER JOIN dbo.AspNetUsers u ON u.Id = a.UploadedById
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = a.UploadedById
+    WHERE a.TicketId = @TicketId
+    ORDER BY a.CreatedAtUtc, a.Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TicketAttachment_GetById
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        a.Id,
+        a.TicketId,
+        a.UploadedById,
+        ISNULL(p.FullName, u.Email) AS UploadedByName,
+        a.FileName,
+        a.StoredFileName,
+        a.ContentType,
+        a.FileSizeBytes,
+        a.CreatedAtUtc
+    FROM dbo.TicketAttachments a
+    INNER JOIN dbo.AspNetUsers u ON u.Id = a.UploadedById
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = a.UploadedById
+    WHERE a.Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TicketAttachment_Create
+    @TicketId       INT,
+    @UploadedById   NVARCHAR(450),
+    @FileName       NVARCHAR(255),
+    @StoredFileName NVARCHAR(100),
+    @ContentType    NVARCHAR(100),
+    @FileSizeBytes  BIGINT,
+    @Id             INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Tickets WHERE Id = @TicketId)
+    BEGIN
+        RAISERROR(N'Ticket was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers WHERE Id = @UploadedById)
+    BEGIN
+        RAISERROR(N'Uploader was not found.', 16, 1);
+        RETURN;
+    END
+
+    INSERT INTO dbo.TicketAttachments (TicketId, UploadedById, FileName, StoredFileName, ContentType, FileSizeBytes)
+    VALUES (@TicketId, @UploadedById, @FileName, @StoredFileName, @ContentType, @FileSizeBytes);
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TicketAttachment_Delete
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DELETE FROM dbo.TicketAttachments WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+-- ============================================================================
+-- SLA Dashboard
+--
+-- Scope: tickets created within the last @Days days (NULL = all time).
+-- First response is recorded when staff (Administrator/Agent) post the first
+-- public reply on a ticket. Internal notes do not count.
+--
+-- First response state (per ticket):
+--   1 = met      : FirstRespondedAtUtc <= FirstResponseDueAtUtc
+--   2 = breached : replied late, or no reply and (due time passed or ticket resolved)
+--   0 = waiting  : no reply yet, due time not passed, ticket not resolved
+-- Resolution state (per ticket):
+--   1 = met      : ResolvedAtUtc <= ResolutionDueAtUtc
+--   2 = breached : resolved late, or unresolved and ResolutionDueAtUtc passed
+--   0 = running  : unresolved and still within the target
+--
+-- Result sets:
+--   1. Summary row
+--   2. Breakdown by priority
+--   3. Breakdown by SLA policy
+--   4. Tickets needing attention (open, past target or due within @AtRiskMinutes)
+--   5. Recent breaches (first response and resolution), most recent first
+-- ============================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_SlaDashboard_Get
+    @Days          INT = NULL,
+    @AtRiskMinutes INT = 60
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Now DATETIME2(7) = SYSUTCDATETIME();
+    DECLARE @AtRiskUntil DATETIME2(7) = DATEADD(MINUTE, @AtRiskMinutes, @Now);
+    DECLARE @From DATETIME2(7) = CASE WHEN @Days IS NULL THEN NULL ELSE DATEADD(DAY, -@Days, @Now) END;
+
+    -- 1. Summary
+    ;WITH Scoped AS
+    (
+        SELECT
+            t.Id,
+            t.TicketNumber,
+            t.Subject,
+            t.Status,
+            t.Priority,
+            t.SlaPolicyId,
+            t.AssigneeId,
+            ISNULL(ap.FullName, au.Email) AS AssigneeName,
+            t.CreatedAtUtc,
+            t.FirstResponseDueAtUtc,
+            t.FirstRespondedAtUtc,
+            t.ResolutionDueAtUtc,
+            t.ResolvedAtUtc,
+            CASE
+                WHEN t.FirstRespondedAtUtc IS NOT NULL AND t.FirstRespondedAtUtc <= t.FirstResponseDueAtUtc THEN 1
+                WHEN t.FirstRespondedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolvedAtUtc IS NOT NULL OR t.FirstResponseDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS FirstResponseState,
+            CASE
+                WHEN t.ResolvedAtUtc IS NOT NULL AND t.ResolvedAtUtc <= t.ResolutionDueAtUtc THEN 1
+                WHEN t.ResolvedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolutionDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS ResolutionState
+        FROM dbo.Tickets t
+        LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+        LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+        WHERE @From IS NULL OR t.CreatedAtUtc >= @From
+    )
+    SELECT
+        COUNT(*) AS TotalTickets,
+        ISNULL(SUM(CASE WHEN s.ResolvedAtUtc IS NULL THEN 1 ELSE 0 END), 0) AS OpenTickets,
+        ISNULL(SUM(CASE WHEN s.ResolvedAtUtc IS NOT NULL THEN 1 ELSE 0 END), 0) AS ResolvedTickets,
+        ISNULL(SUM(CASE WHEN s.FirstResponseState = 1 THEN 1 ELSE 0 END), 0) AS FirstResponseMet,
+        ISNULL(SUM(CASE WHEN s.FirstResponseState = 2 THEN 1 ELSE 0 END), 0) AS FirstResponseBreached,
+        ISNULL(SUM(CASE WHEN s.ResolutionState = 1 THEN 1 ELSE 0 END), 0) AS ResolutionMet,
+        ISNULL(SUM(CASE WHEN s.ResolutionState = 2 THEN 1 ELSE 0 END), 0) AS ResolutionBreached,
+        ISNULL(SUM(CASE WHEN s.ResolvedAtUtc IS NULL AND s.ResolutionDueAtUtc < @Now THEN 1 ELSE 0 END), 0) AS OpenResolutionBreaches,
+        ISNULL(SUM(CASE WHEN s.ResolvedAtUtc IS NULL AND s.FirstRespondedAtUtc IS NULL AND s.FirstResponseDueAtUtc < @Now THEN 1 ELSE 0 END), 0) AS OpenResponseBreaches,
+        ISNULL(SUM(CASE WHEN s.ResolvedAtUtc IS NULL AND
+            (
+                s.ResolutionDueAtUtc < @Now
+                OR (s.FirstRespondedAtUtc IS NULL AND s.FirstResponseDueAtUtc < @Now)
+            ) THEN 1 ELSE 0 END), 0) AS OpenBreachedTickets,
+        ISNULL(SUM(CASE WHEN s.ResolvedAtUtc IS NULL AND
+            (
+                (s.ResolutionDueAtUtc >= @Now AND s.ResolutionDueAtUtc <= @AtRiskUntil)
+                OR (s.FirstRespondedAtUtc IS NULL AND s.FirstResponseDueAtUtc >= @Now AND s.FirstResponseDueAtUtc <= @AtRiskUntil)
+            ) THEN 1 ELSE 0 END), 0) AS DueSoonTickets,
+        CAST(AVG(CASE WHEN s.ResolvedAtUtc IS NOT NULL THEN DATEDIFF(SECOND, s.CreatedAtUtc, s.ResolvedAtUtc) / 60.0 END) AS DECIMAL(18, 1)) AS AvgResolutionMinutes,
+        CAST(AVG(CASE WHEN s.FirstRespondedAtUtc IS NOT NULL THEN DATEDIFF(SECOND, s.CreatedAtUtc, s.FirstRespondedAtUtc) / 60.0 END) AS DECIMAL(18, 1)) AS AvgFirstResponseMinutes
+    FROM Scoped s;
+
+    -- 2. Breakdown by priority
+    ;WITH Scoped AS
+    (
+        SELECT
+            t.Id,
+            t.TicketNumber,
+            t.Subject,
+            t.Status,
+            t.Priority,
+            t.SlaPolicyId,
+            t.AssigneeId,
+            ISNULL(ap.FullName, au.Email) AS AssigneeName,
+            t.CreatedAtUtc,
+            t.FirstResponseDueAtUtc,
+            t.FirstRespondedAtUtc,
+            t.ResolutionDueAtUtc,
+            t.ResolvedAtUtc,
+            CASE
+                WHEN t.FirstRespondedAtUtc IS NOT NULL AND t.FirstRespondedAtUtc <= t.FirstResponseDueAtUtc THEN 1
+                WHEN t.FirstRespondedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolvedAtUtc IS NOT NULL OR t.FirstResponseDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS FirstResponseState,
+            CASE
+                WHEN t.ResolvedAtUtc IS NOT NULL AND t.ResolvedAtUtc <= t.ResolutionDueAtUtc THEN 1
+                WHEN t.ResolvedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolutionDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS ResolutionState
+        FROM dbo.Tickets t
+        LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+        LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+        WHERE @From IS NULL OR t.CreatedAtUtc >= @From
+    )
+    SELECT
+        s.Priority,
+        COUNT(*) AS Total,
+        ISNULL(SUM(CASE WHEN s.ResolvedAtUtc IS NULL THEN 1 ELSE 0 END), 0) AS OpenTickets,
+        ISNULL(SUM(CASE WHEN s.FirstResponseState = 1 THEN 1 ELSE 0 END), 0) AS FirstResponseMet,
+        ISNULL(SUM(CASE WHEN s.FirstResponseState = 2 THEN 1 ELSE 0 END), 0) AS FirstResponseBreached,
+        ISNULL(SUM(CASE WHEN s.ResolutionState = 1 THEN 1 ELSE 0 END), 0) AS ResolutionMet,
+        ISNULL(SUM(CASE WHEN s.ResolutionState = 2 THEN 1 ELSE 0 END), 0) AS ResolutionBreached
+    FROM Scoped s
+    GROUP BY s.Priority
+    ORDER BY s.Priority DESC;
+
+    -- 3. Breakdown by SLA policy (every active policy, plus inactive policies still referenced by tickets)
+    ;WITH Scoped AS
+    (
+        SELECT
+            t.Id,
+            t.TicketNumber,
+            t.Subject,
+            t.Status,
+            t.Priority,
+            t.SlaPolicyId,
+            t.AssigneeId,
+            ISNULL(ap.FullName, au.Email) AS AssigneeName,
+            t.CreatedAtUtc,
+            t.FirstResponseDueAtUtc,
+            t.FirstRespondedAtUtc,
+            t.ResolutionDueAtUtc,
+            t.ResolvedAtUtc,
+            CASE
+                WHEN t.FirstRespondedAtUtc IS NOT NULL AND t.FirstRespondedAtUtc <= t.FirstResponseDueAtUtc THEN 1
+                WHEN t.FirstRespondedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolvedAtUtc IS NOT NULL OR t.FirstResponseDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS FirstResponseState,
+            CASE
+                WHEN t.ResolvedAtUtc IS NOT NULL AND t.ResolvedAtUtc <= t.ResolutionDueAtUtc THEN 1
+                WHEN t.ResolvedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolutionDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS ResolutionState
+        FROM dbo.Tickets t
+        LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+        LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+        WHERE @From IS NULL OR t.CreatedAtUtc >= @From
+    )
+    SELECT
+        p.Id AS SlaPolicyId,
+        p.Name AS PolicyName,
+        p.Priority,
+        p.IsActive AS IsPolicyActive,
+        COUNT(s.Id) AS Total,
+        ISNULL(SUM(CASE WHEN s.FirstResponseState = 1 THEN 1 ELSE 0 END), 0) AS FirstResponseMet,
+        ISNULL(SUM(CASE WHEN s.FirstResponseState = 2 THEN 1 ELSE 0 END), 0) AS FirstResponseBreached,
+        ISNULL(SUM(CASE WHEN s.ResolutionState = 1 THEN 1 ELSE 0 END), 0) AS ResolutionMet,
+        ISNULL(SUM(CASE WHEN s.ResolutionState = 2 THEN 1 ELSE 0 END), 0) AS ResolutionBreached
+    FROM dbo.SlaPolicies p
+    LEFT JOIN Scoped s ON s.SlaPolicyId = p.Id
+    WHERE p.IsActive = 1
+       OR EXISTS (SELECT 1 FROM Scoped x WHERE x.SlaPolicyId = p.Id)
+    GROUP BY p.Id, p.Name, p.Priority, p.IsActive
+    ORDER BY p.Priority DESC, p.Name;
+
+    -- 4. Open tickets past target or due within @AtRiskMinutes
+    ;WITH Scoped AS
+    (
+        SELECT
+            t.Id,
+            t.TicketNumber,
+            t.Subject,
+            t.Status,
+            t.Priority,
+            t.SlaPolicyId,
+            t.AssigneeId,
+            ISNULL(ap.FullName, au.Email) AS AssigneeName,
+            t.CreatedAtUtc,
+            t.FirstResponseDueAtUtc,
+            t.FirstRespondedAtUtc,
+            t.ResolutionDueAtUtc,
+            t.ResolvedAtUtc,
+            CASE
+                WHEN t.FirstRespondedAtUtc IS NOT NULL AND t.FirstRespondedAtUtc <= t.FirstResponseDueAtUtc THEN 1
+                WHEN t.FirstRespondedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolvedAtUtc IS NOT NULL OR t.FirstResponseDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS FirstResponseState,
+            CASE
+                WHEN t.ResolvedAtUtc IS NOT NULL AND t.ResolvedAtUtc <= t.ResolutionDueAtUtc THEN 1
+                WHEN t.ResolvedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolutionDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS ResolutionState
+        FROM dbo.Tickets t
+        LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+        LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+        WHERE @From IS NULL OR t.CreatedAtUtc >= @From
+    )
+    SELECT TOP (8)
+        s.Id,
+        s.TicketNumber,
+        s.Subject,
+        s.Priority,
+        s.Status,
+        s.AssigneeId,
+        s.AssigneeName,
+        s.FirstResponseDueAtUtc,
+        s.FirstRespondedAtUtc,
+        s.ResolutionDueAtUtc,
+        CAST(CASE WHEN s.FirstRespondedAtUtc IS NULL AND s.FirstResponseDueAtUtc < @Now THEN 1 ELSE 0 END AS BIT) AS IsFirstResponseOverdue,
+        CAST(CASE WHEN s.ResolutionDueAtUtc < @Now THEN 1 ELSE 0 END AS BIT) AS IsResolutionOverdue,
+        CAST(CASE WHEN s.FirstRespondedAtUtc IS NULL AND s.FirstResponseDueAtUtc >= @Now AND s.FirstResponseDueAtUtc <= @AtRiskUntil THEN 1 ELSE 0 END AS BIT) AS IsFirstResponseDueSoon,
+        CAST(CASE WHEN s.ResolutionDueAtUtc >= @Now AND s.ResolutionDueAtUtc <= @AtRiskUntil THEN 1 ELSE 0 END AS BIT) AS IsResolutionDueSoon
+    FROM Scoped s
+    WHERE s.ResolvedAtUtc IS NULL
+      AND (
+            s.ResolutionDueAtUtc <= @AtRiskUntil
+         OR (s.FirstRespondedAtUtc IS NULL AND s.FirstResponseDueAtUtc <= @AtRiskUntil)
+      )
+    ORDER BY
+        CASE WHEN (CASE WHEN s.FirstRespondedAtUtc IS NULL THEN s.FirstResponseDueAtUtc ELSE s.ResolutionDueAtUtc END) < @Now THEN 0 ELSE 1 END,
+        CASE WHEN s.FirstRespondedAtUtc IS NULL THEN s.FirstResponseDueAtUtc ELSE s.ResolutionDueAtUtc END,
+        s.Priority DESC,
+        s.Id;
+
+    -- 5. Recent breaches: first response and resolution, most recent breach first
+    ;WITH Scoped AS
+    (
+        SELECT
+            t.Id,
+            t.TicketNumber,
+            t.Subject,
+            t.Status,
+            t.Priority,
+            t.SlaPolicyId,
+            t.AssigneeId,
+            ISNULL(ap.FullName, au.Email) AS AssigneeName,
+            t.CreatedAtUtc,
+            t.FirstResponseDueAtUtc,
+            t.FirstRespondedAtUtc,
+            t.ResolutionDueAtUtc,
+            t.ResolvedAtUtc,
+            CASE
+                WHEN t.FirstRespondedAtUtc IS NOT NULL AND t.FirstRespondedAtUtc <= t.FirstResponseDueAtUtc THEN 1
+                WHEN t.FirstRespondedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolvedAtUtc IS NOT NULL OR t.FirstResponseDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS FirstResponseState,
+            CASE
+                WHEN t.ResolvedAtUtc IS NOT NULL AND t.ResolvedAtUtc <= t.ResolutionDueAtUtc THEN 1
+                WHEN t.ResolvedAtUtc IS NOT NULL THEN 2
+                WHEN t.ResolutionDueAtUtc < @Now THEN 2
+                ELSE 0
+            END AS ResolutionState
+        FROM dbo.Tickets t
+        LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+        LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+        WHERE @From IS NULL OR t.CreatedAtUtc >= @From
+    )
+    SELECT TOP (10)
+        b.TicketId,
+        b.TicketNumber,
+        b.Subject,
+        b.Priority,
+        b.Target,
+        b.DueAtUtc,
+        b.ActualAtUtc,
+        b.IsTicketResolved,
+        CASE WHEN b.RawSecondsLate < 0 THEN 0 ELSE b.RawSecondsLate END AS SecondsLate
+    FROM
+    (
+        SELECT
+            s.Id AS TicketId,
+            s.TicketNumber,
+            s.Subject,
+            s.Priority,
+            CAST(1 AS TINYINT) AS Target,
+            s.FirstResponseDueAtUtc AS DueAtUtc,
+            s.FirstRespondedAtUtc AS ActualAtUtc,
+            CAST(CASE WHEN s.ResolvedAtUtc IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS IsTicketResolved,
+            DATEDIFF(SECOND, s.FirstResponseDueAtUtc, COALESCE(s.FirstRespondedAtUtc, s.ResolvedAtUtc, @Now)) AS RawSecondsLate,
+            COALESCE(s.FirstRespondedAtUtc, s.ResolvedAtUtc, s.FirstResponseDueAtUtc) AS SortAtUtc
+        FROM Scoped s
+        WHERE s.FirstResponseState = 2
+
+        UNION ALL
+
+        SELECT
+            s.Id AS TicketId,
+            s.TicketNumber,
+            s.Subject,
+            s.Priority,
+            CAST(2 AS TINYINT) AS Target,
+            s.ResolutionDueAtUtc AS DueAtUtc,
+            s.ResolvedAtUtc AS ActualAtUtc,
+            CAST(CASE WHEN s.ResolvedAtUtc IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS IsTicketResolved,
+            DATEDIFF(SECOND, s.ResolutionDueAtUtc, COALESCE(s.ResolvedAtUtc, @Now)) AS RawSecondsLate,
+            COALESCE(s.ResolvedAtUtc, s.ResolutionDueAtUtc) AS SortAtUtc
+        FROM Scoped s
+        WHERE s.ResolutionState = 2
+    ) b
+    ORDER BY b.SortAtUtc DESC, b.Priority DESC, b.TicketId DESC, b.Target;
+END
+GO
+
+-- ============================================================================
+-- Notifications
+--
+-- In-app notifications are written by the ticket stored procedures (new
+-- ticket, assignment, replies, status changes) and by sp_Notification_RunSlaAlerts,
+-- which a background worker calls on a schedule for at-risk and breached targets.
+-- Ticket types (Notifications.Type):
+--   1 = ticket created    2 = ticket assigned   3 = reply / internal note
+--   4 = status changed    5 = SLA at risk       6 = SLA breached
+-- SLA alerts carry Target (1 = first response, 2 = resolution) and a DedupeKey
+-- so the same alert is never written twice for the same person and ticket.
+-- ============================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_Notification_GetForUser
+    @UserId     NVARCHAR(450),
+    @Take       INT = 20,
+    @UnreadOnly BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @Take IS NULL OR @Take < 1 SET @Take = 20;
+    IF @Take > 100 SET @Take = 100;
+
+    SELECT TOP (@Take)
+        n.Id,
+        n.UserId,
+        n.TicketId,
+        t.TicketNumber,
+        t.Subject AS TicketSubject,
+        n.Type,
+        n.Title,
+        n.Message,
+        n.Target,
+        n.IsRead,
+        n.ReadAtUtc,
+        n.CreatedAtUtc
+    FROM dbo.Notifications n
+    LEFT JOIN dbo.Tickets t ON t.Id = n.TicketId
+    WHERE n.UserId = @UserId
+      AND (@UnreadOnly = 0 OR n.IsRead = 0)
+    ORDER BY n.CreatedAtUtc DESC, n.Id DESC;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Notification_GetUnreadCount
+    @UserId NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT COUNT(*) AS UnreadCount
+    FROM dbo.Notifications
+    WHERE UserId = @UserId
+      AND IsRead = 0;
+END
+GO
+
+-- Marks one notification as read and returns its ticket id (0 when the
+-- notification is not linked to a ticket). Returns no row when the id does
+-- not exist or belongs to another user.
+CREATE OR ALTER PROCEDURE dbo.sp_Notification_MarkRead
+    @Id     INT,
+    @UserId NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.Notifications
+    SET IsRead = 1,
+        ReadAtUtc = ISNULL(ReadAtUtc, SYSUTCDATETIME())
+    WHERE Id = @Id
+      AND UserId = @UserId
+      AND IsRead = 0;
+
+    SELECT ISNULL(TicketId, 0) AS TicketId
+    FROM dbo.Notifications
+    WHERE Id = @Id
+      AND UserId = @UserId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_Notification_MarkAllRead
+    @UserId NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.Notifications
+    SET IsRead = 1,
+        ReadAtUtc = SYSUTCDATETIME()
+    WHERE UserId = @UserId
+      AND IsRead = 0;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+-- Creates the SLA notifications that are due right now:
+--   * at risk  (Type 5): an open target falls within the next @AtRiskMinutes
+--   * breached (Type 6): an open target is already past its due time
+-- The assignee is alerted; unassigned tickets alert every staff member.
+-- Returns one row: Inserted = number of new notifications written.
+CREATE OR ALTER PROCEDURE dbo.sp_Notification_RunSlaAlerts
+    @AtRiskMinutes INT = 60
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @AtRiskMinutes IS NULL OR @AtRiskMinutes < 1 SET @AtRiskMinutes = 60;
+
+    DECLARE @Now DATETIME2(7) = SYSUTCDATETIME();
+    DECLARE @AtRiskUntil DATETIME2(7) = DATEADD(MINUTE, @AtRiskMinutes, @Now);
+
+    ;WITH OpenTickets AS
+    (
+        SELECT
+            t.Id,
+            t.TicketNumber,
+            t.Subject,
+            t.Priority,
+            t.AssigneeId,
+            t.FirstResponseDueAtUtc,
+            t.FirstRespondedAtUtc,
+            t.ResolutionDueAtUtc
+        FROM dbo.Tickets t
+        WHERE t.ResolvedAtUtc IS NULL
+    ),
+    Recipients AS
+    (
+        SELECT o.Id AS TicketId, o.TicketNumber, o.Subject, o.Priority, o.AssigneeId AS UserId,
+               o.FirstResponseDueAtUtc, o.FirstRespondedAtUtc, o.ResolutionDueAtUtc
+        FROM OpenTickets o
+        WHERE o.AssigneeId IS NOT NULL
+
+        UNION ALL
+
+        SELECT o.Id, o.TicketNumber, o.Subject, o.Priority, u.Id,
+               o.FirstResponseDueAtUtc, o.FirstRespondedAtUtc, o.ResolutionDueAtUtc
+        FROM OpenTickets o
+        CROSS JOIN dbo.AspNetUsers u
+        WHERE o.AssigneeId IS NULL
+          AND EXISTS
+          (
+              SELECT 1
+              FROM dbo.AspNetUserRoles ur
+              INNER JOIN dbo.AspNetRoles r ON r.Id = ur.RoleId
+              WHERE ur.UserId = u.Id AND r.NormalizedName IN (N'ADMINISTRATOR', N'AGENT')
+          )
+    ),
+    Alerts AS
+    (
+        -- First response due soon
+        SELECT r.UserId, r.TicketId, CAST(5 AS TINYINT) AS Type, CAST(1 AS TINYINT) AS Target,
+               r.FirstResponseDueAtUtc AS DueAtUtc, r.TicketNumber, r.Subject, r.Priority,
+               N'First response due soon' AS AlertLabel
+        FROM Recipients r
+        WHERE r.FirstRespondedAtUtc IS NULL
+          AND r.FirstResponseDueAtUtc >= @Now AND r.FirstResponseDueAtUtc <= @AtRiskUntil
+
+        UNION ALL
+
+        -- First response overdue
+        SELECT r.UserId, r.TicketId, CAST(6 AS TINYINT), CAST(1 AS TINYINT),
+               r.FirstResponseDueAtUtc, r.TicketNumber, r.Subject, r.Priority,
+               N'First response overdue'
+        FROM Recipients r
+        WHERE r.FirstRespondedAtUtc IS NULL
+          AND r.FirstResponseDueAtUtc < @Now
+
+        UNION ALL
+
+        -- Resolution due soon
+        SELECT r.UserId, r.TicketId, CAST(5 AS TINYINT), CAST(2 AS TINYINT),
+               r.ResolutionDueAtUtc, r.TicketNumber, r.Subject, r.Priority,
+               N'Resolution due soon'
+        FROM Recipients r
+        WHERE r.ResolutionDueAtUtc >= @Now AND r.ResolutionDueAtUtc <= @AtRiskUntil
+
+        UNION ALL
+
+        -- Resolution overdue
+        SELECT r.UserId, r.TicketId, CAST(6 AS TINYINT), CAST(2 AS TINYINT),
+               r.ResolutionDueAtUtc, r.TicketNumber, r.Subject, r.Priority,
+               N'Resolution overdue'
+        FROM Recipients r
+        WHERE r.ResolutionDueAtUtc < @Now
+    )
+    INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message, Target, DedupeKey)
+    SELECT
+        a.UserId,
+        a.TicketId,
+        a.Type,
+        LEFT(a.AlertLabel + N': ' + a.TicketNumber, 160),
+        LEFT(
+            CASE WHEN a.Type = 5 THEN N'Due at ' ELSE N'Target passed at ' END
+            + CONVERT(CHAR(5), a.DueAtUtc, 108) + N' UTC '
+            + NCHAR(183) + N' '
+            + CASE a.Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END + N' priority '
+            + NCHAR(183) + N' ' + a.Subject,
+            400),
+        a.Target,
+        k.DedupeKey
+    FROM Alerts a
+    CROSS APPLY
+    (
+        SELECT N'SLA:' + CAST(a.Type AS NVARCHAR(10)) + N':' + CAST(a.Target AS NVARCHAR(10))
+             + N':' + CAST(a.TicketId AS NVARCHAR(10)) + N':' + a.UserId AS DedupeKey
+    ) k
+    WHERE NOT EXISTS
+    (
+        SELECT 1
+        FROM dbo.Notifications n WITH (UPDLOCK, HOLDLOCK)
+        WHERE n.DedupeKey = k.DedupeKey
+    );
+
+    SELECT @@ROWCOUNT AS Inserted;
+END
+GO

@@ -1,0 +1,27 @@
+﻿@model ErrorViewModel
+@{
+    ViewData["Title"] = "Something went wrong";
+}
+
+<div class="df-error">
+    <div class="card">
+        <div class="card-body df-empty">
+            <div class="df-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 8v5" />
+                    <path d="M12 16.5h.01" />
+                </svg>
+            </div>
+            <h3>Something went wrong</h3>
+            <p>An unexpected error interrupted that request. Nothing you submitted was lost — please try again.</p>
+
+            @if (Model.ShowRequestId)
+            {
+                <p class="df-mono mb-3">Request ID: @Model.RequestId</p>
+            }
+
+            <a class="btn btn-primary" asp-area="" asp-controller="Home" asp-action="Index">Back to home</a>
+        </div>
+    </div>
+</div>

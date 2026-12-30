@@ -1,0 +1,42 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace DeskFlow.Web.Models;
+
+public sealed class EditUserProfileViewModel
+{
+    public string UserId { get; set; } = string.Empty;
+
+    public string? Email { get; set; }
+
+    public string? Roles { get; set; }
+
+    [Required, StringLength(200)]
+    [Display(Name = "Full Name")]
+    public string FullName { get; set; } = string.Empty;
+
+    [StringLength(100)]
+    public string? Department { get; set; }
+
+    [StringLength(100)]
+    [Display(Name = "Job Title")]
+    public string? JobTitle { get; set; }
+
+    [Display(Name = "Active")]
+    public bool IsActive { get; set; } = true;
+}
+
+public sealed class MyProfileViewModel
+{
+    public string? Email { get; set; }
+
+    [Required, StringLength(200)]
+    [Display(Name = "Full Name")]
+    public string FullName { get; set; } = string.Empty;
+
+    [StringLength(100)]
+    public string? Department { get; set; }
+
+    [StringLength(100)]
+    [Display(Name = "Job Title")]
+    public string? JobTitle { get; set; }
+}

@@ -1,0 +1,72 @@
+@model DeskFlow.Web.Models.SlaPolicyFormViewModel
+
+@{
+    ViewData["Title"] = "New SLA Policy";
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage · SLA Policies</p>
+        <h1 class="df-page-title">New SLA policy</h1>
+        <p class="df-page-sub">Set realistic targets. A policy only applies to tickets created while it is active for its priority.</p>
+    </div>
+</div>
+
+<div class="df-form-card">
+    <div class="df-card">
+        <div class="df-card-body">
+            <form asp-action="Create" method="post">
+                <div asp-validation-summary="All" class="text-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Name" class="form-label"></label>
+                    <input asp-for="Name" class="form-control" placeholder="e.g. High Priority SLA" autofocus />
+                    <span asp-validation-for="Name" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="Priority" class="form-label"></label>
+                    <select asp-for="Priority" asp-items="ViewBag.Priorities" class="form-select"></select>
+                    <span asp-validation-for="Priority" class="text-danger"></span>
+                    <div class="form-text">Only one active policy is allowed per priority.</div>
+                </div>
+
+                <div class="row">
+                    <div class="col-sm-6 mb-3">
+                        <label asp-for="FirstResponseMinutes" class="form-label"></label>
+                        <div class="input-group">
+                            <input asp-for="FirstResponseMinutes" class="form-control" type="number" min="1" />
+                            <span class="input-group-text">min</span>
+                        </div>
+                        <span asp-validation-for="FirstResponseMinutes" class="text-danger"></span>
+                        <div class="form-text">60 = 1 hour · 480 = 8 hours · 1440 = 1 day.</div>
+                    </div>
+
+                    <div class="col-sm-6 mb-3">
+                        <label asp-for="ResolutionMinutes" class="form-label"></label>
+                        <div class="input-group">
+                            <input asp-for="ResolutionMinutes" class="form-control" type="number" min="1" />
+                            <span class="input-group-text">min</span>
+                        </div>
+                        <span asp-validation-for="ResolutionMinutes" class="text-danger"></span>
+                        <div class="form-text">Must be at least the first-response target.</div>
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mb-4">
+                    <input asp-for="IsActive" class="form-check-input" role="switch" />
+                    <label asp-for="IsActive" class="form-check-label"></label>
+                </div>
+
+                <div class="df-form-actions">
+                    <button type="submit" class="btn btn-primary">Create policy</button>
+                    <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}

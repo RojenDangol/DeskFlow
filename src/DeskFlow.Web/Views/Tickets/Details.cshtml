@@ -1,0 +1,184 @@
+@model DeskFlow.Web.Models.TicketDetailsViewModel
+
+@{
+    ViewData["Title"] = Model.Ticket.TicketNumber;
+    var ticket = Model.Ticket;
+    var isStaff = User.IsInRole("Administrator") || User.IsInRole("Agent");
+}
+
+<div class="df-ticket-head">
+    <a asp-action="Index" class="df-back-link">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="M12 19l-7-7 7-7" />
+        </svg>
+        All tickets
+    </a>
+
+    <div class="df-ticket-title-row">
+        <div>
+            <p class="df-eyebrow mb-1">@ticket.TicketNumber</p>
+            <h1 class="df-page-title">@ticket.Subject</h1>
+            <div class="df-ticket-head-meta">
+                <span class="badge @TicketDisplay.StatusBadge(ticket.Status)">@ticket.Status</span>
+                <span class="badge @TicketDisplay.PriorityBadge(ticket.Priority)">@ticket.Priority</span>
+                @if (ticket.ResolvedAtUtc is not null)
+                {
+                    if (ticket.ResolvedAtUtc > ticket.ResolutionDueAtUtc)
+                    {
+                        <span class="badge bg-danger">Resolved late</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success">Resolved on time</span>
+                    }
+                }
+                else if (ticket.IsOverdue)
+                {
+                    <span class="badge bg-danger">Resolution overdue</span>
+                }
+                else
+                {
+                    <span class="badge bg-info">Resolution on track</span>
+                }
+                @if (ticket.FirstRespondedAtUtc is null)
+                {
+                    if (ticket.ResolvedAtUtc is not null)
+                    {
+                        <span class="badge bg-warning">No reply given</span>
+                    }
+                    else if (ticket.IsFirstResponseOverdue)
+                    {
+                        <span class="badge bg-danger">First response overdue</span>
+                    }
+                }
+                else if (ticket.FirstRespondedAtUtc > ticket.FirstResponseDueAtUtc)
+                {
+                    <span class="badge bg-warning">First response late</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(ticket.CategoryName))
+                {
+                    <span class="df-meta-sep" aria-hidden="true">·</span>
+                    <span class="df-meta-text">@ticket.CategoryName</span>
+                }
+                <span class="df-meta-sep" aria-hidden="true">·</span>
+                <span class="df-meta-text">Raised @ticket.CreatedAtUtc.ToString("d MMM yyyy, HH:mm") UTC by @ticket.RequesterName</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">@success</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<div class="row g-4 mt-1">
+    <div class="col-lg-8">
+        <div class="df-card mb-4">
+            <div class="df-card-head">
+                <h2 class="df-card-title">Description</h2>
+                <span class="df-card-sub">@ticket.RequesterName</span>
+            </div>
+            <div class="df-card-body">
+                <p class="mb-0 df-ticket-description">@ticket.Description</p>
+            </div>
+        </div>
+
+        <partial name="_Attachments" model="Model" />
+
+        <partial name="_Comments" model="Model" />
+    </div>
+
+    <div class="col-lg-4">
+        @if (isStaff)
+        {
+            <div class="df-card mb-4">
+                <div class="df-card-head">
+                    <h2 class="df-card-title">Work on this ticket</h2>
+                </div>
+                <div class="df-card-body">
+                    <form asp-action="Assign" asp-route-id="@ticket.Id" method="post" class="mb-3">
+                        <label class="form-label" for="assigneeId">Assignee</label>
+                        <div class="d-flex gap-2">
+                            <select id="assigneeId" name="assigneeId" class="form-select">
+                                <option value="">— Select agent —</option>
+                                @foreach (var agent in Model.Agents)
+                                {
+                                    <option value="@agent.UserId" selected="@(agent.UserId == ticket.AssigneeId)">
+                                        @agent.DisplayName@(agent.Email is not null ? $" ({agent.Email})" : "")
+                                    </option>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-outline-primary df-btn-fit">Assign</button>
+                        </div>
+                        <div class="form-text">Assigning a new ticket moves it to Open.</div>
+                    </form>
+
+                    <form asp-action="ChangeStatus" asp-route-id="@ticket.Id" method="post">
+                        <label class="form-label" for="status">Status</label>
+                        <div class="d-flex gap-2">
+                            <select id="status" name="status" asp-items="Model.Statuses" class="form-select"></select>
+                            <button type="submit" class="btn btn-outline-primary df-btn-fit">Update</button>
+                        </div>
+                        <div class="form-text">Resolving or closing records the time automatically.</div>
+                    </form>
+                </div>
+            </div>
+        }
+
+        <div class="df-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">Ticket details</h2>
+            </div>
+            <div class="df-card-body">
+                <dl class="df-detail-list mb-0">
+                    <div class="df-detail-row">
+                        <dt>Requester</dt>
+                        <dd>@ticket.RequesterName</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>Assignee</dt>
+                        <dd>@(string.IsNullOrWhiteSpace(ticket.AssigneeName) ? "Unassigned" : ticket.AssigneeName)</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>Category</dt>
+                        <dd>@(ticket.CategoryName ?? "—")</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>Created (UTC)</dt>
+                        <dd>@ticket.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>Updated (UTC)</dt>
+                        <dd>@(ticket.UpdatedAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "—")</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>First response due (UTC)</dt>
+                        <dd>@ticket.FirstResponseDueAtUtc.ToString("yyyy-MM-dd HH:mm")</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>First responded (UTC)</dt>
+                        <dd>@(ticket.FirstRespondedAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "Not yet")</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>Resolution due (UTC)</dt>
+                        <dd>@ticket.ResolutionDueAtUtc.ToString("yyyy-MM-dd HH:mm")</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>Resolved (UTC)</dt>
+                        <dd>@(ticket.ResolvedAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "—")</dd>
+                    </div>
+                    <div class="df-detail-row">
+                        <dt>Closed (UTC)</dt>
+                        <dd>@(ticket.ClosedAtUtc?.ToString("yyyy-MM-dd HH:mm") ?? "—")</dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
