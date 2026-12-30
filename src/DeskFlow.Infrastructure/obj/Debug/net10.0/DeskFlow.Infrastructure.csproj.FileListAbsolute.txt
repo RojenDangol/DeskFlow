@@ -17,3 +17,4 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Infrastructure\obj\
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Infrastructure\obj\Debug\net10.0\DeskFlow.Infrastructure.pdb
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Infrastructure\obj\Debug\net10.0\DeskFlow.Infrastructure.genruntimeconfig.cache
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Infrastructure\obj\Debug\net10.0\ref\DeskFlow.Infrastructure.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Infrastructure\obj\Debug\net10.0\DeskFlow.Infrastructure.sourcelink.json

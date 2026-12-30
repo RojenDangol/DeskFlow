@@ -13,3 +13,4 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Deb
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\refint\DeskFlow.Application.dll
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.pdb
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\ref\DeskFlow.Application.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Application\obj\Debug\net10.0\DeskFlow.Application.sourcelink.json

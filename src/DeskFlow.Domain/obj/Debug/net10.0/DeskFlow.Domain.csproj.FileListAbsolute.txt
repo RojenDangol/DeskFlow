@@ -9,3 +9,4 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Domain\obj\Debug\ne
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Domain\obj\Debug\net10.0\refint\DeskFlow.Domain.dll
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Domain\obj\Debug\net10.0\DeskFlow.Domain.pdb
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Domain\obj\Debug\net10.0\ref\DeskFlow.Domain.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Domain\obj\Debug\net10.0\DeskFlow.Domain.sourcelink.json
