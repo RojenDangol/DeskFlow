@@ -1,4 +1,5 @@
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\wwwroot\lib\bootstrap\dist\js\bootstrap.min.js
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\wwwroot\js\business-hours.js
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\wwwroot\lib\bootstrap\dist\js\bootstrap.esm.js
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\wwwroot\lib\bootstrap\dist\js\bootstrap.esm.js.map
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\wwwroot\lib\bootstrap\dist\css\bootstrap.rtl.css
@@ -62,6 +63,7 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\wwwroot\lib\boo
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\wwwroot\lib\jquery\LICENSE.txt
 wwwroot\css\site.css
 wwwroot\favicon.ico
+wwwroot\js\business-hours.js
 wwwroot\js\site.js
 wwwroot\lib\bootstrap\LICENSE
 wwwroot\lib\bootstrap\dist\css\bootstrap-grid.css

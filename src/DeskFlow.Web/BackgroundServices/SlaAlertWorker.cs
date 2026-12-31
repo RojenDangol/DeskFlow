@@ -1,4 +1,7 @@
+using DeskFlow.Application.DTOs;
 using DeskFlow.Application.Interfaces;
+using DeskFlow.Infrastructure.Data;
+using Microsoft.AspNetCore.Identity;
 
 namespace DeskFlow.Web.BackgroundServices;
 
@@ -24,7 +27,10 @@ public sealed class SlaAlertWorker(
                 var notificationService = scope.ServiceProvider.GetRequiredService<INotificationService>();
                 var created = await notificationService.RunSlaAlertsAsync(atRiskMinutes, stoppingToken);
                 if (created > 0)
+                {
                     logger.LogInformation("SLA alert check created {Count} notification(s).", created);
+                    await TryQueueSlaAlertEmailsAsync(scope.ServiceProvider, created, stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -44,6 +50,51 @@ public sealed class SlaAlertWorker(
             {
                 break;
             }
+        }
+    }
+
+    private async Task TryQueueSlaAlertEmailsAsync(IServiceProvider services, int alertCount, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var emailService = services.GetRequiredService<IEmailService>();
+            var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+
+            var admins = await userManager.GetUsersInRoleAsync("Administrator");
+            var agents = await userManager.GetUsersInRoleAsync("Agent");
+            var recipients = admins.Concat(agents)
+                .Where(u => !string.IsNullOrWhiteSpace(u.Email))
+                .DistinctBy(u => u.Id);
+
+            var subject = alertCount == 1
+                ? "DeskFlow SLA alert: 1 new alert"
+                : $"DeskFlow SLA alert: {alertCount} new alerts";
+            var body = $"""
+                <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #1f2937;">
+                    <h2 style="margin: 0 0 12px; color: #111827;">New SLA alerts</h2>
+                    <p style="margin: 0 0 12px; line-height: 1.55;">
+                        DeskFlow recorded <strong>{alertCount}</strong> new SLA at-risk or breached {(alertCount == 1 ? "alert" : "alerts")}.
+                        Sign in to check your notification bell or the SLA dashboard.
+                    </p>
+                    <p style="margin: 20px 0 0; font-size: 13px; color: #6b7280;">Sent via DeskFlow Helpdesk.</p>
+                </div>
+                """;
+
+            foreach (var recipient in recipients)
+            {
+                await emailService.TryQueueForUserAsync(
+                    recipient.Id,
+                    recipient.Email!,
+                    recipient.UserName,
+                    EmailEventType.SlaAlert,
+                    subject,
+                    body,
+                    cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Could not queue SLA alert emails.");
         }
     }
 }

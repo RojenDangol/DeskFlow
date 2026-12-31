@@ -40,9 +40,15 @@ builder.Services.AddScoped<ISlaDashboardRepository, SlaDashboardRepository>();
 builder.Services.AddScoped<ISlaDashboardService, SlaDashboardService>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IBusinessHoursRepository, BusinessHoursRepository>();
+builder.Services.AddScoped<IBusinessHoursService, BusinessHoursService>();
+builder.Services.AddScoped<IEmailRepository, EmailRepository>();
+builder.Services.AddScoped<IEmailService, EmailService>();
 
 // Periodically writes SLA at-risk / breach notifications (idempotent; safe to run on every start).
 builder.Services.AddHostedService<SlaAlertWorker>();
+// Periodically sends queued outbound emails via the configured SMTP server.
+builder.Services.AddHostedService<EmailDispatchWorker>();
 
 // Uploaded files are kept outside wwwroot and served only through authenticated controller actions.
 var attachmentRoot = builder.Configuration["AttachmentStorage:RootPath"] ?? "App_Data/attachments";

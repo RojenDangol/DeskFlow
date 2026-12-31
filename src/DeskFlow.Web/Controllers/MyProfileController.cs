@@ -11,6 +11,7 @@ namespace DeskFlow.Web.Controllers;
 [Authorize]
 public sealed class MyProfileController(
     IUserProfileService userProfileService,
+    IEmailService emailService,
     UserManager<ApplicationUser> userManager) : Controller
 {
     [HttpGet]
@@ -24,12 +25,19 @@ public sealed class MyProfileController(
         if (profile is null)
             return NotFound();
 
+        var prefs = await emailService.GetPreferencesAsync(userId, cancellationToken);
+
         return View(new MyProfileViewModel
         {
             Email = profile.Email,
             FullName = profile.FullName ?? string.Empty,
             Department = profile.Department,
-            JobTitle = profile.JobTitle
+            JobTitle = profile.JobTitle,
+            EmailOnTicketCreated = prefs.EmailOnTicketCreated,
+            EmailOnTicketAssigned = prefs.EmailOnTicketAssigned,
+            EmailOnStatusChanged = prefs.EmailOnStatusChanged,
+            EmailOnCommentAdded = prefs.EmailOnCommentAdded,
+            EmailOnSlaAlert = prefs.EmailOnSlaAlert
         });
     }
 
@@ -53,7 +61,17 @@ public sealed class MyProfileController(
                 new UpdateSelfProfileRequest(userId, model.FullName, model.Department, model.JobTitle),
                 cancellationToken);
 
-            TempData["Success"] = "Your profile has been saved.";
+            await emailService.SavePreferencesAsync(
+                new SaveEmailPreferencesRequest(
+                    userId,
+                    model.EmailOnTicketCreated,
+                    model.EmailOnTicketAssigned,
+                    model.EmailOnStatusChanged,
+                    model.EmailOnCommentAdded,
+                    model.EmailOnSlaAlert),
+                cancellationToken);
+
+            TempData["Success"] = "Your profile and email preferences have been saved.";
             return RedirectToAction(nameof(Index));
         }
         catch (ArgumentException ex)

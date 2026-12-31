@@ -49,6 +49,20 @@ BEGIN
     DECLARE @TicketNumber NVARCHAR(20) =
         N'TKT-' + RIGHT(N'000000' + CAST(NEXT VALUE FOR dbo.TicketNumberSequence AS NVARCHAR(10)), 6);
 
+    -- Deadlines count working time on the business-hours calendar (or 24/7 when it is off).
+    DECLARE @FirstResponseDueAtUtc DATETIME2(7);
+    DECLARE @ResolutionDueAtUtc DATETIME2(7);
+
+    EXEC dbo.sp_BusinessHours_AddMinutes
+        @StartUtc = @Now,
+        @Minutes = @FirstResponseMinutes,
+        @ResultUtc = @FirstResponseDueAtUtc OUTPUT;
+
+    EXEC dbo.sp_BusinessHours_AddMinutes
+        @StartUtc = @Now,
+        @Minutes = @ResolutionMinutes,
+        @ResultUtc = @ResolutionDueAtUtc OUTPUT;
+
     INSERT INTO dbo.Tickets
     (
         TicketNumber, Subject, Description, Status, Priority, CategoryId, RequesterId,
@@ -58,8 +72,8 @@ BEGIN
     (
         @TicketNumber, @Subject, @Description, 1, @Priority, @CategoryId, @RequesterId,
         @SlaPolicyId,
-        DATEADD(MINUTE, @FirstResponseMinutes, @Now),
-        DATEADD(MINUTE, @ResolutionMinutes, @Now)
+        @FirstResponseDueAtUtc,
+        @ResolutionDueAtUtc
     );
 
     SET @Id = CAST(SCOPE_IDENTITY() AS INT);

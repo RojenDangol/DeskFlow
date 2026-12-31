@@ -9,3 +9,6 @@ GO
 
 EXEC dbo.sp_SlaPolicy_Seed;
 GO
+
+EXEC dbo.sp_BusinessHours_Seed;
+GO

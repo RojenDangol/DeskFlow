@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DeskFlow.Web.Controllers;
 
 [Authorize(Roles = "Administrator,Agent")]
-public sealed class SlaDashboardController(ISlaDashboardService slaDashboardService) : Controller
+public sealed class SlaDashboardController(ISlaDashboardService slaDashboardService, IBusinessHoursService businessHoursService) : Controller
 {
     private static readonly int[] Ranges = [7, 30, 90];
 
@@ -15,10 +15,14 @@ public sealed class SlaDashboardController(ISlaDashboardService slaDashboardServ
         // Only the offered ranges are honoured; anything else falls back to all time.
         int? range = days is not null && Ranges.Contains(days.Value) ? days : null;
 
-        var dashboard = await slaDashboardService.GetDashboardAsync(range, cancellationToken);
+        var dashboardTask = slaDashboardService.GetDashboardAsync(range, cancellationToken);
+        var businessHoursTask = businessHoursService.GetSummaryAsync(cancellationToken);
+        await Task.WhenAll(dashboardTask, businessHoursTask);
+
         return View(new SlaDashboardViewModel
         {
-            Dashboard = dashboard,
+            Dashboard = await dashboardTask,
+            BusinessHours = await businessHoursTask,
             Days = range
         });
     }

@@ -37,6 +37,29 @@
     </div>
 </div>
 
+@if (ViewBag.BusinessHours is DeskFlow.Application.DTOs.BusinessHoursSummaryDto bh)
+{
+    <div class="df-bh-note@(bh.IsEnabled ? "" : " is-off")">
+        <span class="df-bh-note-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+            </svg>
+        </span>
+        <p class="df-bh-note-text">
+            @if (bh.IsEnabled)
+            {
+                <text><strong>Business hours are on.</strong> The targets below count working time only: @bh.ScheduleText · @bh.TimeZoneLabel. @bh.StatusText.</text>
+            }
+            else
+            {
+                <text><strong>Business hours are off.</strong> The targets below count calendar time, around the clock.</text>
+            }
+        </p>
+        <a class="df-bh-note-link" asp-controller="BusinessHours" asp-action="Index">Edit business hours</a>
+    </div>
+}
+
 <div class="df-card">
     @if (Model.Count == 0)
     {

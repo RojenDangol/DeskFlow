@@ -1,0 +1,277 @@
+@using System.Globalization
+@model DeskFlow.Web.Models.BusinessHoursViewModel
+
+@{
+    ViewData["Title"] = "Business Hours";
+    var s = Model.Summary;
+    var heroClass = !s.IsEnabled ? "is-off" : (s.IsOpenNow ? "is-open" : "is-closed");
+    var stateLabel = !s.IsEnabled ? "24/7" : (s.IsOpenNow ? "Open now" : "Closed");
+    var holidayCountText = s.HolidayCount == 0
+        ? "None added"
+        : $"{s.HolidayCount} {(s.HolidayCount == 1 ? "day" : "days")}";
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage</p>
+        <h1 class="df-page-title">Business hours</h1>
+        <p class="df-page-sub">
+            SLA clocks count working time on this calendar. Deadlines pause outside working hours, on weekends
+            and on holidays, then pick up again when the desk reopens.
+        </p>
+    </div>
+    <div class="df-page-actions">
+        <a class="btn btn-outline-primary" asp-controller="SlaPolicies" asp-action="Index">SLA policies</a>
+        <a class="btn btn-outline-primary" asp-controller="SlaDashboard" asp-action="Index">SLA dashboard</a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">@success</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<section class="df-bh-hero @heroClass" aria-label="Business-hours status">
+    <div class="df-bh-hero-main">
+        <span class="df-bh-state"><span class="df-bh-dot" aria-hidden="true"></span>@stateLabel</span>
+        <h2 class="df-bh-hero-title">@s.StatusDetail</h2>
+        <p class="df-bh-hero-sub">
+            @if (s.IsEnabled)
+            {
+                <text>Local time is <strong>@s.LocalTimeText</strong> in @s.TimeZoneId.</text>
+            }
+            else
+            {
+                <text>Business hours are turned off, so every ticket runs on the 24/7 calendar.</text>
+            }
+        </p>
+    </div>
+    <dl class="df-bh-facts">
+        <div>
+            <dt>Weekly schedule</dt>
+            <dd>@s.ScheduleText</dd>
+        </div>
+        <div>
+            <dt>Time zone</dt>
+            <dd>@s.TimeZoneLabel</dd>
+        </div>
+        <div>
+            <dt>Holidays</dt>
+            <dd>@holidayCountText</dd>
+        </div>
+    </dl>
+</section>
+
+<div class="df-bh-layout">
+    <div class="df-bh-main">
+        <div class="df-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">Schedule settings</h2>
+                <span class="df-card-sub">Whether the calendar is used, and where its clock is set</span>
+            </div>
+            <div class="df-card-body">
+                <form method="post" asp-action="SaveSettings" novalidate>
+                    @if (Model.SettingsError is not null)
+                    {
+                        <div class="alert alert-danger py-2 px-3 mb-3" role="alert">@Model.SettingsError</div>
+                    }
+                    <div class="df-bh-settings">
+                        <div class="df-bh-switch-wrap">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="bhEnabled" name="IsEnabled" value="true" checked="@Model.Settings.IsEnabled" />
+                                <input type="hidden" name="IsEnabled" value="false" />
+                                <label class="form-check-label" for="bhEnabled">Count SLA time during business hours</label>
+                            </div>
+                            <p class="df-bh-hint">
+                                When this is on, target minutes are added across the weekly schedule below and
+                                skip holidays. Turn it off to make every ticket run around the clock.
+                            </p>
+                        </div>
+                        <div class="df-bh-field">
+                            <label class="form-label" for="bhTimeZone">Time zone</label>
+                            <select class="form-select" id="bhTimeZone" name="TimeZoneId">
+                                @foreach (var zone in Model.TimeZones)
+                                {
+                                    var selected = string.Equals(zone.TimeZoneId, Model.Settings.TimeZoneId, StringComparison.OrdinalIgnoreCase);
+                                    <option value="@zone.TimeZoneId" selected="@selected">@zone.TimeZoneId (UTC@(zone.UtcOffset))</option>
+                                }
+                            </select>
+                            <span class="df-bh-hint">The weekly hours and holidays below are local to this zone.</span>
+                        </div>
+                    </div>
+                    <div class="df-form-actions">
+                        <button type="submit" class="btn btn-primary">Save settings</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="df-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">Weekly schedule</h2>
+                <span class="df-card-sub">One working window per day, in @Model.Settings.TimeZoneId</span>
+            </div>
+            <div class="df-card-body">
+                <form method="post" asp-action="SaveWeek" data-bh-week-form novalidate>
+                    @if (Model.ScheduleError is not null)
+                    {
+                        <div class="alert alert-danger py-2 px-3 mb-3" role="alert">@Model.ScheduleError</div>
+                    }
+
+                    <div class="df-bh-week" data-bh-week>
+                        @foreach (var dow in BusinessHoursViewModel.DisplayOrder)
+                        {
+                            var day = Model.Days[dow];
+                            var dayName = BusinessHoursViewModel.DayName(dow);
+                            var hoursLabel = day.IsWorkingDay
+                                ? (day.Minutes is int minutes ? BusinessHoursViewModel.FormatDuration(minutes) : "—")
+                                : "Closed";
+                            <div class="df-bh-row@(day.IsWorkingDay ? "" : " is-off")" data-bh-row>
+                                <input type="hidden" name="days[@dow].DayOfWeek" value="@dow" />
+
+                                <div class="df-bh-day">
+                                    <span class="df-bh-day-short" aria-hidden="true">@BusinessHoursViewModel.DayShort(dow)</span>
+                                    <span class="df-bh-day-full">@dayName</span>
+                                </div>
+
+                                <div class="df-bh-toggle form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="bh-day-@dow"
+                                           name="days[@dow].IsWorkingDay" value="true" checked="@day.IsWorkingDay"
+                                           aria-label="@dayName is a working day" data-bh-toggle />
+                                    <input type="hidden" name="days[@dow].IsWorkingDay" value="false" />
+                                    <label class="form-check-label df-bh-toggle-text" for="bh-day-@dow">
+                                        <span class="df-bh-when-on">Working</span>
+                                        <span class="df-bh-when-off">Closed</span>
+                                    </label>
+                                </div>
+
+                                <div class="df-bh-times">
+                                    <label class="visually-hidden" for="bh-start-@dow">@dayName start time</label>
+                                    <input class="form-control df-bh-time" type="time" id="bh-start-@dow" name="days[@dow].StartTime"
+                                           value="@day.StartTime" step="60" disabled="@(!day.IsWorkingDay)" data-bh-start />
+                                    <span class="df-bh-dash" aria-hidden="true">–</span>
+                                    <label class="visually-hidden" for="bh-end-@dow">@dayName end time</label>
+                                    <input class="form-control df-bh-time" type="time" id="bh-end-@dow" name="days[@dow].EndTime"
+                                           value="@day.EndTime" step="60" disabled="@(!day.IsWorkingDay)" data-bh-end />
+                                </div>
+
+                                <span class="df-bh-hours" data-bh-hours>@hoursLabel</span>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="df-bh-week-foot">
+                        <span class="df-bh-weekly" data-bh-weekly>@Model.WeeklyTotalText</span>
+                        <button type="submit" class="btn btn-primary">Save schedule</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="df-card">
+            <div class="df-card-head">
+                <h2 class="df-card-title">Holidays</h2>
+                <span class="df-card-sub">Full days when SLA clocks are paused</span>
+            </div>
+            <div class="df-card-body">
+                <form method="post" asp-action="AddHoliday" class="df-bh-holiday-form" novalidate>
+                    @if (Model.HolidayError is not null)
+                    {
+                        <div class="alert alert-danger py-2 px-3 mb-3" role="alert">@Model.HolidayError</div>
+                    }
+                    <div class="df-bh-holiday-add">
+                        <div class="df-bh-field">
+                            <label class="form-label" for="bhHolidayDate">Date</label>
+                            <input class="form-control" type="date" id="bhHolidayDate" name="HolidayDate" value="@Model.Holiday.HolidayDate" required />
+                        </div>
+                        <div class="df-bh-field">
+                            <label class="form-label" for="bhHolidayName">Name</label>
+                            <input class="form-control" type="text" id="bhHolidayName" name="Name" value="@Model.Holiday.Name" maxlength="120" placeholder="e.g. New Year's Day" required />
+                        </div>
+                        <button type="submit" class="btn btn-primary df-bh-holiday-submit">Add holiday</button>
+                    </div>
+                </form>
+
+                @if (Model.Holidays.Count == 0)
+                {
+                    <div class="df-bh-holiday-empty">
+                        <span class="df-bh-holiday-empty-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="5" width="18" height="16" rx="2" />
+                                <path d="M8 3v4M16 3v4M3 10h18" />
+                            </svg>
+                        </span>
+                        <div>
+                            <strong>No holidays added yet</strong>
+                            <p>Add public holidays or office closure days and deadlines will skip them while business hours are on.</p>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <ul class="df-bh-holidays">
+                        @foreach (var holiday in Model.Holidays)
+                        {
+                            <li class="df-bh-holiday">
+                                <span class="df-bh-date" aria-hidden="true">
+                                    <span class="df-bh-date-day">@holiday.HolidayDate.Day</span>
+                                    <span class="df-bh-date-mon">@holiday.HolidayDate.ToString("MMM", CultureInfo.InvariantCulture)</span>
+                                </span>
+                                <span class="df-bh-holiday-main">
+                                    <span class="df-bh-holiday-name">@holiday.Name</span>
+                                    <span class="df-bh-holiday-meta">@holiday.HolidayDate.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture)</span>
+                                </span>
+                                <form method="post" asp-action="DeleteHoliday" onsubmit="return confirm('Remove this holiday? Deadlines will no longer skip this date.');">
+                                    <input type="hidden" name="id" value="@holiday.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove @holiday.Name">Remove</button>
+                                </form>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="df-card df-side-card df-bh-side">
+        <div class="df-card-head">
+            <h2 class="df-card-title">How business hours work</h2>
+        </div>
+        <div class="df-card-body">
+            <ul class="df-side-list">
+                <li><strong>Working time only</strong> — a policy's target minutes are added to the ticket's creation time, stepping through working windows only.</li>
+                <li><strong>Outside the window</strong> — evenings, closed days and holidays pause the clock; the deadline resumes at the next opening time.</li>
+                <li><strong>New tickets</strong> — deadlines are worked out and stored when a ticket is created, in UTC.</li>
+                <li><strong>One window per day</strong> — split shifts and overnight hours aren't supported; a day is either open once or closed.</li>
+                <li><strong>Turned off</strong> — every ticket runs around the clock, exactly as before business hours existed.</li>
+            </ul>
+
+            <h3 class="df-side-title">Existing tickets</h3>
+            <p class="df-side-note">
+                Changing the schedule doesn't move deadlines that were already set. Recalculate to re-time
+                every open ticket from its creation time and current SLA policy.
+            </p>
+            <form method="post" asp-action="Recalculate" onsubmit="return confirm('Recalculate deadlines for every open ticket using the current schedule?');">
+                <button type="submit" class="btn btn-outline-primary btn-sm df-bh-recalc">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        <path d="M21 3v6h-6" />
+                    </svg>
+                    Recalculate open tickets
+                </button>
+            </form>
+            <p class="df-side-note mt-3 mb-0">
+                Recalculating only moves due dates of tickets that are still open. Resolved and closed tickets,
+                plus past breach history, are left as they were.
+            </p>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/business-hours.js" asp-append-version="true"></script>
+}

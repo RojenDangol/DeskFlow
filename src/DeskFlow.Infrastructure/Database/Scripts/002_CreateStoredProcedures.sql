@@ -408,6 +408,114 @@ BEGIN
 END
 GO
 
+-- Business-hours deadline helper. Adds working minutes to a UTC instant; the
+-- window is clamped to [start, end) on working days and skipped entirely on
+-- closed days and holidays. Falls back to plain calendar minutes when business
+-- hours are off, the time zone is unknown or no working day is configured.
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_AddMinutes
+    @StartUtc  DATETIME2(7),
+    @Minutes   INT,
+    @ResultUtc DATETIME2(7) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @StartUtc IS NULL
+    BEGIN
+        SET @ResultUtc = NULL;
+        RETURN;
+    END
+
+    IF @Minutes IS NULL OR @Minutes <= 0
+    BEGIN
+        SET @ResultUtc = @StartUtc;
+        RETURN;
+    END
+
+    DECLARE @Enabled BIT = 0;
+    DECLARE @TimeZoneId NVARCHAR(100) = N'UTC';
+
+    SELECT @Enabled = IsEnabled, @TimeZoneId = TimeZoneId
+    FROM dbo.BusinessHoursSettings
+    WHERE Id = 1;
+
+    IF @Enabled = 1
+       AND EXISTS (SELECT 1 FROM sys.time_zone_info WHERE name = @TimeZoneId)
+       AND EXISTS (SELECT 1 FROM dbo.BusinessHours WHERE IsWorkingDay = 1 AND StartTime < EndTime)
+    BEGIN
+        -- Anchor the UTC instant first: AT TIME ZONE on a bare datetime2 would
+        -- treat it as wall time in the target zone rather than as UTC.
+        DECLARE @Local DATETIME2(7) = CAST((@StartUtc AT TIME ZONE 'UTC') AT TIME ZONE @TimeZoneId AS DATETIME2(7));
+        DECLARE @RemainingSeconds BIGINT = CAST(@Minutes AS BIGINT) * 60;
+        DECLARE @Day DATE = CAST(@Local AS DATE);
+        DECLARE @LocalDue DATETIME2(7) = NULL;
+        DECLARE @IsFirstDay BIT = 1;
+        DECLARE @Guard INT = 0;
+        DECLARE @DayOfWeek INT;
+        DECLARE @WindowStart TIME(0);
+        DECLARE @WindowEnd TIME(0);
+        DECLARE @OpenAt DATETIME2(7);
+        DECLARE @CloseAt DATETIME2(7);
+        DECLARE @Cursor DATETIME2(7);
+        DECLARE @AvailableSeconds BIGINT;
+
+        WHILE @RemainingSeconds > 0 AND @Guard < 20000
+        BEGIN
+            SET @Guard += 1;
+
+            -- 1900-01-07 was a Sunday, so this is independent of DATEFIRST.
+            SET @DayOfWeek = (DATEDIFF(DAY, CAST('19000107' AS DATE), @Day) % 7 + 7) % 7;
+            SET @WindowStart = NULL;
+            SET @WindowEnd = NULL;
+
+            IF NOT EXISTS (SELECT 1 FROM dbo.BusinessHolidays WHERE HolidayDate = @Day)
+            BEGIN
+                SELECT @WindowStart = StartTime, @WindowEnd = EndTime
+                FROM dbo.BusinessHours
+                WHERE DayOfWeek = @DayOfWeek
+                  AND IsWorkingDay = 1
+                  AND StartTime < EndTime;
+            END
+
+            IF @WindowStart IS NOT NULL AND @WindowEnd IS NOT NULL
+            BEGIN
+                SET @OpenAt = DATEADD(SECOND, DATEDIFF(SECOND, CAST('00:00:00' AS TIME(0)), @WindowStart), CAST(@Day AS DATETIME2(7)));
+                SET @CloseAt = DATEADD(SECOND, DATEDIFF(SECOND, CAST('00:00:00' AS TIME(0)), @WindowEnd), CAST(@Day AS DATETIME2(7)));
+                SET @Cursor = CASE WHEN @IsFirstDay = 1 AND @Local > @OpenAt THEN @Local ELSE @OpenAt END;
+
+                IF @Cursor < @CloseAt
+                BEGIN
+                    SET @AvailableSeconds = DATEDIFF_BIG(SECOND, @Cursor, @CloseAt);
+
+                    IF @RemainingSeconds <= @AvailableSeconds
+                    BEGIN
+                        SET @LocalDue = DATEADD(SECOND, CAST(@RemainingSeconds AS INT), @Cursor);
+                        SET @RemainingSeconds = 0;
+                        BREAK;
+                    END
+
+                    SET @RemainingSeconds -= @AvailableSeconds;
+                END
+            END
+
+            SET @IsFirstDay = 0;
+            SET @Day = DATEADD(DAY, 1, @Day);
+        END
+
+        IF @LocalDue IS NULL
+        BEGIN
+            -- Safety net only: a configured working day always terminates the loop.
+            SET @LocalDue = DATEADD(SECOND, CAST(@RemainingSeconds AS INT), @Local);
+        END
+
+        SET @ResultUtc = CAST((@LocalDue AT TIME ZONE @TimeZoneId) AT TIME ZONE 'UTC' AS DATETIME2(7));
+        RETURN;
+    END
+
+    SET @ResultUtc = DATEADD(MINUTE, @Minutes, @StartUtc);
+END
+GO
+
 -- Ticket stored procedures
 -- Status: 1 = New, 2 = Open, 3 = InProgress, 4 = Pending, 5 = Resolved, 6 = Closed
 CREATE OR ALTER PROCEDURE dbo.sp_Ticket_Create
@@ -453,6 +561,20 @@ BEGIN
     DECLARE @TicketNumber NVARCHAR(20) =
         N'TKT-' + RIGHT(N'000000' + CAST(NEXT VALUE FOR dbo.TicketNumberSequence AS NVARCHAR(10)), 6);
 
+    -- Deadlines count working time on the business-hours calendar (or 24/7 when it is off).
+    DECLARE @FirstResponseDueAtUtc DATETIME2(7);
+    DECLARE @ResolutionDueAtUtc DATETIME2(7);
+
+    EXEC dbo.sp_BusinessHours_AddMinutes
+        @StartUtc = @Now,
+        @Minutes = @FirstResponseMinutes,
+        @ResultUtc = @FirstResponseDueAtUtc OUTPUT;
+
+    EXEC dbo.sp_BusinessHours_AddMinutes
+        @StartUtc = @Now,
+        @Minutes = @ResolutionMinutes,
+        @ResultUtc = @ResolutionDueAtUtc OUTPUT;
+
     INSERT INTO dbo.Tickets
     (
         TicketNumber, Subject, Description, Status, Priority, CategoryId, RequesterId,
@@ -462,8 +584,8 @@ BEGIN
     (
         @TicketNumber, @Subject, @Description, 1, @Priority, @CategoryId, @RequesterId,
         @SlaPolicyId,
-        DATEADD(MINUTE, @FirstResponseMinutes, @Now),
-        DATEADD(MINUTE, @ResolutionMinutes, @Now)
+        @FirstResponseDueAtUtc,
+        @ResolutionDueAtUtc
     );
 
     SET @Id = CAST(SCOPE_IDENTITY() AS INT);
@@ -1558,5 +1680,315 @@ BEGIN
     );
 
     SELECT @@ROWCOUNT AS Inserted;
+END
+GO
+
+-- ============================================================================
+-- Business hours
+--
+-- SLA deadlines count working time from the weekly schedule, holidays and
+-- time zone below. sp_BusinessHours_AddMinutes adds working minutes to a UTC
+-- instant (round-the-clock when the calendar is off or has no working day).
+-- sp_Ticket_Create uses it for new tickets and
+-- sp_BusinessHours_RecalculateOpenTickets re-applies it to open tickets.
+--
+-- DayOfWeek: 0 = Sunday ... 6 = Saturday.
+-- ============================================================================
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_GetSettings
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (SELECT 1 FROM dbo.BusinessHoursSettings WHERE Id = 1)
+    BEGIN
+        SELECT Id, IsEnabled, TimeZoneId, UpdatedAtUtc
+        FROM dbo.BusinessHoursSettings
+        WHERE Id = 1;
+    END
+    ELSE
+    BEGIN
+        SELECT CAST(1 AS TINYINT) AS Id,
+               CAST(0 AS BIT) AS IsEnabled,
+               CAST(N'UTC' AS NVARCHAR(100)) AS TimeZoneId,
+               CAST(NULL AS DATETIME2(7)) AS UpdatedAtUtc;
+    END
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_SaveSettings
+    @IsEnabled  BIT,
+    @TimeZoneId NVARCHAR(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @TimeZoneId = LTRIM(RTRIM(ISNULL(@TimeZoneId, N'')));
+
+    IF @TimeZoneId = N''
+    BEGIN
+        RAISERROR(N'A time zone is required.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM sys.time_zone_info WHERE name = @TimeZoneId)
+    BEGIN
+        RAISERROR(N'Unknown time zone.', 16, 1);
+        RETURN;
+    END
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.BusinessHoursSettings WHERE Id = 1)
+    BEGIN
+        INSERT INTO dbo.BusinessHoursSettings (Id, IsEnabled, TimeZoneId, UpdatedAtUtc)
+        VALUES (1, ISNULL(@IsEnabled, 0), @TimeZoneId, SYSUTCDATETIME());
+    END
+    ELSE
+    BEGIN
+        UPDATE dbo.BusinessHoursSettings
+        SET IsEnabled = ISNULL(@IsEnabled, 0),
+            TimeZoneId = @TimeZoneId,
+            UpdatedAtUtc = SYSUTCDATETIME()
+        WHERE Id = 1;
+    END
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_GetWeek
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        d.DayOfWeek,
+        CAST(CASE WHEN h.IsWorkingDay = 1 THEN 1 ELSE 0 END AS BIT) AS IsWorkingDay,
+        CASE WHEN h.IsWorkingDay = 1 THEN h.StartTime END AS StartTime,
+        CASE WHEN h.IsWorkingDay = 1 THEN h.EndTime END AS EndTime
+    FROM (VALUES (0), (1), (2), (3), (4), (5), (6)) d (DayOfWeek)
+    LEFT JOIN dbo.BusinessHours h ON h.DayOfWeek = d.DayOfWeek
+    ORDER BY d.DayOfWeek;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_SaveDay
+    @DayOfWeek    TINYINT,
+    @IsWorkingDay BIT,
+    @StartTime    TIME(0) = NULL,
+    @EndTime      TIME(0) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @DayOfWeek IS NULL OR @DayOfWeek < 0 OR @DayOfWeek > 6
+    BEGIN
+        RAISERROR(N'Day of week must be between 0 (Sunday) and 6 (Saturday).', 16, 1);
+        RETURN;
+    END
+
+    SET @IsWorkingDay = ISNULL(@IsWorkingDay, 0);
+
+    IF @IsWorkingDay = 1
+    BEGIN
+        IF @StartTime IS NULL OR @EndTime IS NULL
+        BEGIN
+            RAISERROR(N'Working days need a start and end time.', 16, 1);
+            RETURN;
+        END
+
+        IF @StartTime >= @EndTime
+        BEGIN
+            RAISERROR(N'End time must be after start time.', 16, 1);
+            RETURN;
+        END
+    END
+    ELSE
+    BEGIN
+        SET @StartTime = NULL;
+        SET @EndTime = NULL;
+    END
+
+    IF EXISTS (SELECT 1 FROM dbo.BusinessHours WHERE DayOfWeek = @DayOfWeek)
+    BEGIN
+        UPDATE dbo.BusinessHours
+        SET IsWorkingDay = @IsWorkingDay,
+            StartTime = @StartTime,
+            EndTime = @EndTime,
+            UpdatedAtUtc = SYSUTCDATETIME()
+        WHERE DayOfWeek = @DayOfWeek;
+
+        RETURN @@ROWCOUNT;
+    END
+
+    INSERT INTO dbo.BusinessHours (DayOfWeek, IsWorkingDay, StartTime, EndTime)
+    VALUES (@DayOfWeek, @IsWorkingDay, @StartTime, @EndTime);
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_GetTimeZones
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT name AS TimeZoneId, current_utc_offset AS UtcOffset
+    FROM sys.time_zone_info
+    ORDER BY name;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_GetHolidays
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT Id, HolidayDate, Name, CreatedAtUtc
+    FROM dbo.BusinessHolidays
+    ORDER BY HolidayDate, Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHoliday_Create
+    @HolidayDate DATE,
+    @Name        NVARCHAR(120),
+    @Id          INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @Name = LTRIM(RTRIM(ISNULL(@Name, N'')));
+
+    IF @HolidayDate IS NULL
+    BEGIN
+        RAISERROR(N'A holiday date is required.', 16, 1);
+        RETURN;
+    END
+
+    IF @Name = N''
+    BEGIN
+        RAISERROR(N'A holiday name is required.', 16, 1);
+        RETURN;
+    END
+
+    IF EXISTS (SELECT 1 FROM dbo.BusinessHolidays WHERE HolidayDate = @HolidayDate)
+    BEGIN
+        RAISERROR(N'A holiday already exists on this date.', 16, 1);
+        RETURN;
+    END
+
+    INSERT INTO dbo.BusinessHolidays (HolidayDate, Name)
+    VALUES (@HolidayDate, @Name);
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHoliday_Delete
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DELETE FROM dbo.BusinessHolidays
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+-- Recalculates the due dates of every open ticket from its creation time and
+-- the minutes on the ticket's SLA policy, using the current business hours.
+-- Returns Updated = number of tickets whose due dates changed.
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_RecalculateOpenTickets
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @OpenTickets TABLE
+    (
+        Id                   INT           NOT NULL PRIMARY KEY,
+        CreatedAtUtc         DATETIME2(7)  NOT NULL,
+        FirstResponseMinutes INT           NOT NULL,
+        ResolutionMinutes    INT           NOT NULL
+    );
+
+    INSERT INTO @OpenTickets (Id, CreatedAtUtc, FirstResponseMinutes, ResolutionMinutes)
+    SELECT t.Id, t.CreatedAtUtc, p.FirstResponseMinutes, p.ResolutionMinutes
+    FROM dbo.Tickets t
+    INNER JOIN dbo.SlaPolicies p ON p.Id = t.SlaPolicyId
+    WHERE t.ResolvedAtUtc IS NULL;
+
+    DECLARE @Id INT;
+    DECLARE @CreatedAtUtc DATETIME2(7);
+    DECLARE @FirstResponseMinutes INT;
+    DECLARE @ResolutionMinutes INT;
+    DECLARE @FirstResponseDueAtUtc DATETIME2(7);
+    DECLARE @ResolutionDueAtUtc DATETIME2(7);
+    DECLARE @Updated INT = 0;
+
+    DECLARE TicketCursor CURSOR LOCAL FAST_FORWARD FOR
+        SELECT Id, CreatedAtUtc, FirstResponseMinutes, ResolutionMinutes
+        FROM @OpenTickets
+        ORDER BY Id;
+
+    OPEN TicketCursor;
+    FETCH NEXT FROM TicketCursor INTO @Id, @CreatedAtUtc, @FirstResponseMinutes, @ResolutionMinutes;
+
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        EXEC dbo.sp_BusinessHours_AddMinutes
+            @StartUtc = @CreatedAtUtc,
+            @Minutes = @FirstResponseMinutes,
+            @ResultUtc = @FirstResponseDueAtUtc OUTPUT;
+
+        EXEC dbo.sp_BusinessHours_AddMinutes
+            @StartUtc = @CreatedAtUtc,
+            @Minutes = @ResolutionMinutes,
+            @ResultUtc = @ResolutionDueAtUtc OUTPUT;
+
+        UPDATE dbo.Tickets
+        SET FirstResponseDueAtUtc = @FirstResponseDueAtUtc,
+            ResolutionDueAtUtc = @ResolutionDueAtUtc,
+            UpdatedAtUtc = SYSUTCDATETIME()
+        WHERE Id = @Id
+          AND (FirstResponseDueAtUtc <> @FirstResponseDueAtUtc OR ResolutionDueAtUtc <> @ResolutionDueAtUtc);
+
+        SET @Updated += @@ROWCOUNT;
+
+        FETCH NEXT FROM TicketCursor INTO @Id, @CreatedAtUtc, @FirstResponseMinutes, @ResolutionMinutes;
+    END
+
+    CLOSE TicketCursor;
+    DEALLOCATE TicketCursor;
+
+    SELECT @Updated AS Updated;
+END
+GO
+
+-- Idempotent seed used by 003_SeedData.sql: enabled calendar, Mon-Fri
+-- 09:00-17:00 in UTC, Saturday and Sunday closed.
+CREATE OR ALTER PROCEDURE dbo.sp_BusinessHours_Seed
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.BusinessHoursSettings WHERE Id = 1)
+    BEGIN
+        INSERT INTO dbo.BusinessHoursSettings (Id, IsEnabled, TimeZoneId)
+        VALUES (1, 1, N'UTC');
+    END
+
+    INSERT INTO dbo.BusinessHours (DayOfWeek, IsWorkingDay, StartTime, EndTime)
+    SELECT v.DayOfWeek, v.IsWorkingDay, v.StartTime, v.EndTime
+    FROM
+    (
+        VALUES
+            (0, 0, CAST(NULL AS TIME(0)), CAST(NULL AS TIME(0))),
+            (1, 1, CAST('09:00' AS TIME(0)), CAST('17:00' AS TIME(0))),
+            (2, 1, CAST('09:00' AS TIME(0)), CAST('17:00' AS TIME(0))),
+            (3, 1, CAST('09:00' AS TIME(0)), CAST('17:00' AS TIME(0))),
+            (4, 1, CAST('09:00' AS TIME(0)), CAST('17:00' AS TIME(0))),
+            (5, 1, CAST('09:00' AS TIME(0)), CAST('17:00' AS TIME(0))),
+            (6, 0, CAST(NULL AS TIME(0)), CAST(NULL AS TIME(0)))
+    ) v (DayOfWeek, IsWorkingDay, StartTime, EndTime)
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.BusinessHours h WHERE h.DayOfWeek = v.DayOfWeek);
 END
 GO

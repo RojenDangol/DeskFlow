@@ -176,3 +176,51 @@ BEGIN
     CREATE UNIQUE INDEX UX_Notifications_DedupeKey ON dbo.Notifications (DedupeKey) WHERE DedupeKey IS NOT NULL;
 END
 GO
+
+IF OBJECT_ID(N'dbo.BusinessHoursSettings', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BusinessHoursSettings
+    (
+        Id           TINYINT       NOT NULL CONSTRAINT PK_BusinessHoursSettings PRIMARY KEY,
+        IsEnabled    BIT           NOT NULL CONSTRAINT DF_BusinessHoursSettings_IsEnabled DEFAULT (1),
+        TimeZoneId   NVARCHAR(100) NOT NULL CONSTRAINT DF_BusinessHoursSettings_TimeZoneId DEFAULT (N'UTC'),
+        UpdatedAtUtc DATETIME2(7)  NULL,
+        CONSTRAINT CK_BusinessHoursSettings_SingleRow CHECK (Id = 1)
+    );
+END
+GO
+
+-- Working window per weekday: DayOfWeek 0 = Sunday ... 6 = Saturday.
+-- Closed days keep NULL times; working days need a start before the end.
+IF OBJECT_ID(N'dbo.BusinessHours', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BusinessHours
+    (
+        DayOfWeek    TINYINT      NOT NULL CONSTRAINT PK_BusinessHours PRIMARY KEY,
+        IsWorkingDay BIT          NOT NULL CONSTRAINT DF_BusinessHours_IsWorkingDay DEFAULT (0),
+        StartTime    TIME(0)      NULL,
+        EndTime      TIME(0)      NULL,
+        UpdatedAtUtc DATETIME2(7) NULL,
+        CONSTRAINT CK_BusinessHours_DayOfWeek CHECK (DayOfWeek BETWEEN 0 AND 6),
+        CONSTRAINT CK_BusinessHours_Window CHECK (
+            (IsWorkingDay = 0 AND StartTime IS NULL AND EndTime IS NULL)
+            OR (IsWorkingDay = 1 AND StartTime IS NOT NULL AND EndTime IS NOT NULL AND StartTime < EndTime)
+        )
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.BusinessHolidays', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.BusinessHolidays
+    (
+        Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_BusinessHolidays PRIMARY KEY,
+        HolidayDate  DATE              NOT NULL,
+        Name         NVARCHAR(120)     NOT NULL,
+        CreatedAtUtc DATETIME2(7)      NOT NULL CONSTRAINT DF_BusinessHolidays_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT CK_BusinessHolidays_Name CHECK (LEN(LTRIM(RTRIM(Name))) > 0)
+    );
+
+    CREATE UNIQUE INDEX UX_BusinessHolidays_HolidayDate ON dbo.BusinessHolidays (HolidayDate);
+END
+GO

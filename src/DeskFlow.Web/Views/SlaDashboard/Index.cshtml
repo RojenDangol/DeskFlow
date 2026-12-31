@@ -411,11 +411,36 @@ else
                 </ul>
 
                 <h3 class="df-side-title">Resolution</h3>
-                <ul class="df-side-list mb-0">
+                <ul class="df-side-list">
                     <li><strong>Met</strong> — resolved before the target ran out.</li>
                     <li><strong>Breached</strong> — resolved late, or still open past the target.</li>
                     <li><strong>Running</strong> — open and inside the target.</li>
                 </ul>
+
+                <h3 class="df-side-title">Business hours</h3>
+                @if (Model.BusinessHours is not null)
+                {
+                    var bh = Model.BusinessHours;
+                    @if (bh.IsEnabled)
+                    {
+                        <p class="df-side-note mb-2">
+                            Deadlines count working time only: <strong>@bh.ScheduleText</strong> · @bh.TimeZoneId.
+                        </p>
+                        <p class="df-side-bh-status@(bh.IsOpenNow ? " is-open" : "")">
+                            <span class="df-bh-dot" aria-hidden="true"></span>@bh.StatusText
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="df-side-note mb-2">
+                            SLA clocks run around the clock — business hours are turned off.
+                        </p>
+                    }
+                    @if (User.IsInRole("Administrator"))
+                    {
+                        <a class="df-side-link" asp-controller="BusinessHours" asp-action="Index">Manage business hours</a>
+                    }
+                }
 
                 <p class="df-side-note mt-3 mb-0">
                     Compliance is met ÷ (met + breached); tickets that are still waiting are left out until their

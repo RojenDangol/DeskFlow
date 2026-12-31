@@ -51,6 +51,39 @@
                     </div>
                 </div>
 
+                <hr class="my-4" />
+
+                <h2 class="h6 fw-semibold mb-1">Email notifications</h2>
+                <p class="form-text mb-3">Choose which DeskFlow events send an email to @Model.Email.</p>
+
+                <div class="d-flex flex-column gap-2 mb-4">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" asp-for="EmailOnTicketCreated" />
+                        <label class="form-check-label" asp-for="EmailOnTicketCreated"></label>
+                        <div class="form-text mt-0">When a new ticket is submitted (staff only).</div>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" asp-for="EmailOnTicketAssigned" />
+                        <label class="form-check-label" asp-for="EmailOnTicketAssigned"></label>
+                        <div class="form-text mt-0">When a ticket is assigned to you.</div>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" asp-for="EmailOnStatusChanged" />
+                        <label class="form-check-label" asp-for="EmailOnStatusChanged"></label>
+                        <div class="form-text mt-0">When the status of one of your tickets changes.</div>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" asp-for="EmailOnCommentAdded" />
+                        <label class="form-check-label" asp-for="EmailOnCommentAdded"></label>
+                        <div class="form-text mt-0">When someone replies to or comments on your ticket.</div>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" asp-for="EmailOnSlaAlert" />
+                        <label class="form-check-label" asp-for="EmailOnSlaAlert"></label>
+                        <div class="form-text mt-0">When a ticket is at risk of breaching or has breached its SLA (staff only).</div>
+                    </div>
+                </div>
+
                 <div class="df-form-actions">
                     <button type="submit" class="btn btn-primary">Save profile</button>
                     <a asp-area="" asp-controller="Tickets" asp-action="Index" class="btn btn-secondary">Back to tickets</a>

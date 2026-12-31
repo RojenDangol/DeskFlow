@@ -5,6 +5,7 @@ namespace DeskFlow.Web.Models;
 public sealed class SlaDashboardViewModel
 {
     public SlaDashboardDto Dashboard { get; init; } = new();
+    public BusinessHoursSummaryDto? BusinessHours { get; init; }
     public int? Days { get; init; }
 
     public string RangeLabel => Days is null ? "All time" : $"Last {Days} days";

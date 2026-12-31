@@ -7,8 +7,10 @@ standalone, idempotent script (it begins with `USE [DeskFlowDb]` and the require
 The runnable, in-order setup scripts remain in
 `src/DeskFlow.Infrastructure/Database/Scripts/` (`001_CreateTables.sql`,
 `002_CreateStoredProcedures.sql`, `003_SeedData.sql`, plus numbered upgrade
-migrations such as `004_AddTicketFirstResponse.sql`). This folder mirrors them
-one object per file.
+migrations such as `004_AddTicketFirstResponse.sql`,
+`005_AddNotifications.sql`, `006_AddBusinessHours.sql` and
+`007_AddEmailSettingsAndPreferences.sql`). This folder mirrors
+them one object per file.
 
 ## Layout
 
@@ -19,9 +21,9 @@ one object per file.
 | `StoredProcedures/` | One file per stored procedure (`CREATE OR ALTER PROCEDURE`). The file always holds the latest definition. |
 | `Migrations/` | Migrations: EF Core Identity migrations (migration class, Designer, model snapshot and generated idempotent SQL) and mirrors of the numbered SQL upgrade scripts from `src/DeskFlow.Infrastructure/Database/Scripts/`. |
 
-## Tables (14)
+## Tables (21)
 
-### Application tables (created by `001_CreateTables.sql`)
+### Application tables (created by `001_CreateTables.sql` and numbered migrations)
 
 | Table | File |
 |---|---|
@@ -31,6 +33,13 @@ one object per file.
 | `dbo.Tickets` | `Tables/Tickets.sql` |
 | `dbo.TicketComments` | `Tables/TicketComments.sql` |
 | `dbo.TicketAttachments` | `Tables/TicketAttachments.sql` |
+| `dbo.Notifications` | `Tables/Notifications.sql` |
+| `dbo.BusinessHoursSettings` | `Tables/BusinessHoursSettings.sql` |
+| `dbo.BusinessHours` | `Tables/BusinessHours.sql` |
+| `dbo.BusinessHolidays` | `Tables/BusinessHolidays.sql` |
+| `dbo.EmailSettings` | `Tables/EmailSettings.sql` |
+| `dbo.EmailPreferences` | `Tables/EmailPreferences.sql` |
+| `dbo.EmailQueue` | `Tables/EmailQueue.sql` |
 
 ### Identity / EF tables (created by the `InitialIdentity` EF Core migration)
 
@@ -49,7 +58,7 @@ so every table in `DeskFlowDb` has a catalog file. They are not part of
 | `dbo.AspNetUserTokens` | `Tables/AspNetUserTokens.sql` |
 | `dbo.__EFMigrationsHistory` | `Tables/__EFMigrationsHistory.sql` |
 
-## Stored procedures
+## Stored procedures (58)
 
 | Area | Procedures |
 |---|---|
@@ -61,10 +70,43 @@ so every table in `DeskFlowDb` has a catalog file. They are not part of
 | TicketComment | `sp_TicketComment_GetByTicket`, `sp_TicketComment_GetById`, `sp_TicketComment_Create`, `sp_TicketComment_Delete` |
 | TicketAttachment | `sp_TicketAttachment_GetByTicket`, `sp_TicketAttachment_GetById`, `sp_TicketAttachment_Create`, `sp_TicketAttachment_Delete` |
 | SlaDashboard | `sp_SlaDashboard_Get` |
+| Notification | `sp_Notification_GetForUser`, `sp_Notification_GetUnreadCount`, `sp_Notification_MarkRead`, `sp_Notification_MarkAllRead`, `sp_Notification_RunSlaAlerts` |
+| BusinessHours | `sp_BusinessHours_GetSettings`, `sp_BusinessHours_SaveSettings`, `sp_BusinessHours_GetWeek`, `sp_BusinessHours_SaveDay`, `sp_BusinessHours_GetTimeZones`, `sp_BusinessHours_GetHolidays`, `sp_BusinessHoliday_Create`, `sp_BusinessHoliday_Delete`, `sp_BusinessHours_AddMinutes`, `sp_BusinessHours_RecalculateOpenTickets`, `sp_BusinessHours_Seed` |
+| Email | `sp_EmailSettings_Get`, `sp_EmailSettings_Save`, `sp_EmailPreferences_Get`, `sp_EmailPreferences_Save`, `sp_EmailQueue_Enqueue`, `sp_EmailQueue_GetPending`, `sp_EmailQueue_MarkSent`, `sp_EmailQueue_MarkFailed` |
 
 > `sp_TicketComment_Create` also records `Tickets.FirstRespondedAtUtc` when an
 > Administrator or Agent posts the first public reply on a ticket (internal notes
 > do not count). That timestamp feeds the SLA dashboard and breach reporting.
+
+> **Notifications.** Ticket activity notifications are written inside the
+> existing ticket procedures — `sp_Ticket_Create` (new-ticket broadcast to
+> Administrators/Agents), `sp_Ticket_Assign` (new assignee), `sp_Ticket_ChangeStatus`
+> (requester) and `sp_TicketComment_Create` (replies / internal notes). The
+> `sp_Ticket_Assign` and `sp_Ticket_ChangeStatus` procedures take an optional
+> `@ActorId` so the person making the change is not notified about their own
+> action. SLA at-risk/breached alerts are created by `sp_Notification_RunSlaAlerts`
+> (scheduled by the web app's `SlaAlertWorker`; deduplicated per
+> `(type, target, ticket, user)` through `UQ_Notifications_DedupeKey`).
+
+> **Business hours.** `sp_Ticket_Create` sets `FirstResponseDueAtUtc` and
+> `ResolutionDueAtUtc` by calling `sp_BusinessHours_AddMinutes`, which adds working
+> minutes across the weekly schedule in `dbo.BusinessHours` (0 = Sunday .. 6 = Saturday,
+> one window per day), skips `dbo.BusinessHolidays` and converts through the time zone
+> in `dbo.BusinessHoursSettings` (`sys.time_zone_info`). When business hours are off
+> (or no working day exists) it falls back to plain calendar minutes.
+> `sp_BusinessHours_RecalculateOpenTickets` re-times every open ticket from its creation
+> time with the current calendar; `sp_BusinessHours_Seed` loads the default Mon-Fri
+> 09:00-17:00 UTC calendar and is called from `003_SeedData.sql`.
+
+> **Email notifications & preferences.** Outbound email uses an outbox pattern:
+> `dbo.EmailSettings` holds a single row (`Id = 1`, seeded with `IsEnabled = 0`) for
+> SMTP settings managed by Administrators at `/EmailSettings`; `dbo.EmailPreferences`
+> stores per-user event opt-ins (auto-seeded to all enabled by `sp_EmailPreferences_Get`)
+> managed at `/MyProfile`; and `dbo.EmailQueue` queues outgoing messages. After ticket,
+> comment, or SLA alert events succeed, `EmailService.TryQueueForUserAsync` checks
+> global enablement and the recipient's preference before enqueueing. The background
+> `EmailDispatchWorker` polls `sp_EmailQueue_GetPending` (including failed items with
+> `RetryCount < 3`) and marks items sent or failed.
 
 ## Migrations
 
@@ -72,6 +114,9 @@ so every table in `DeskFlowDb` has a catalog file. They are not part of
 |---|---|---|
 | `20261229092413_InitialIdentity` | EF Core (Identity schema) | `Migrations/InitialIdentity/` |
 | `004_AddTicketFirstResponse` | SQL (adds `Tickets.FirstRespondedAtUtc` + backfill) | `Migrations/AddTicketFirstResponse/` |
+| `005_AddNotifications` | SQL (adds `dbo.Notifications` + indexes) | `Migrations/AddNotifications/` |
+| `006_AddBusinessHours` | SQL (adds `dbo.BusinessHoursSettings`, `dbo.BusinessHours`, `dbo.BusinessHolidays` + default calendar) | `Migrations/AddBusinessHours/` |
+| `007_AddEmailSettingsAndPreferences` | SQL (adds `dbo.EmailSettings`, `dbo.EmailPreferences`, `dbo.EmailQueue` + 8 email SPs) | `src/DeskFlow.Infrastructure/Database/Scripts/007_AddEmailSettingsAndPreferences.sql` |
 
 ## Convention (keep in sync)
 
@@ -105,7 +150,8 @@ Whenever a database object is created or altered going forward:
    `Database/Tables/` as well, so every table in the database has a catalog file.
 
 Seed data stays in `src/DeskFlow.Infrastructure/Database/Scripts/003_SeedData.sql`
-(calls `sp_Identity_SeedRoles`, `sp_Category_Seed`, `sp_SlaPolicy_Seed`).
+(calls `sp_Identity_SeedRoles`, `sp_Category_Seed`, `sp_SlaPolicy_Seed`,
+`sp_BusinessHours_Seed`).
 
 ## Rebuilding an empty database from the catalog files
 
@@ -127,11 +173,17 @@ Run them in this order (each file starts with `USE [DeskFlowDb]`):
 13. `Tables/Tickets.sql`
 14. `Tables/TicketComments.sql`
 15. `Tables/TicketAttachments.sql`
+16. `Tables/Notifications.sql`
+17. `Tables/BusinessHoursSettings.sql`
+18. `Tables/BusinessHours.sql`
+19. `Tables/BusinessHolidays.sql`
 
 Then run all files in `StoredProcedures/` (any order), and finally
 `src/DeskFlow.Infrastructure/Database/Scripts/003_SeedData.sql`.
-(`Scripts/004_AddTicketFirstResponse.sql` is a no-op on a database built this way,
-because `Tables/Tickets.sql` already includes `FirstRespondedAtUtc`.)
+(`Scripts/004_AddTicketFirstResponse.sql`, `Scripts/005_AddNotifications.sql` and
+`Scripts/006_AddBusinessHours.sql` are no-ops on a database built this way, because
+`Tables/Tickets.sql` already includes `FirstRespondedAtUtc`, `Tables/Notifications.sql`
+already exists and the business-hours tables are created by `001_CreateTables.sql`.)
 
 ## Upgrading an existing database
 
@@ -141,6 +193,8 @@ After pulling schema changes, run the new numbered scripts in
 
 ```powershell
 sqlcmd -S "<server>" -U sa -P "<password>" -d DeskFlowDb -I -C -b -i src/DeskFlow.Infrastructure/Database/Scripts/004_AddTicketFirstResponse.sql
+sqlcmd -S "<server>" -U sa -P "<password>" -d DeskFlowDb -I -C -b -i src/DeskFlow.Infrastructure/Database/Scripts/005_AddNotifications.sql
+sqlcmd -S "<server>" -U sa -P "<password>" -d DeskFlowDb -I -C -b -i src/DeskFlow.Infrastructure/Database/Scripts/006_AddBusinessHours.sql
 sqlcmd -S "<server>" -U sa -P "<password>" -d DeskFlowDb -I -C -b -i src/DeskFlow.Infrastructure/Database/Scripts/002_CreateStoredProcedures.sql
 ```
 

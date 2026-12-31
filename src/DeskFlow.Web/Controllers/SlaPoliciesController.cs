@@ -9,12 +9,16 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 namespace DeskFlow.Web.Controllers;
 
 [Authorize(Roles = "Administrator")]
-public sealed class SlaPoliciesController(ISlaPolicyService slaPolicyService) : Controller
+public sealed class SlaPoliciesController(ISlaPolicyService slaPolicyService, IBusinessHoursService businessHoursService) : Controller
 {
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        var policies = await slaPolicyService.GetAllAsync(cancellationToken);
-        return View(policies);
+        var policiesTask = slaPolicyService.GetAllAsync(cancellationToken);
+        var businessHoursTask = businessHoursService.GetSummaryAsync(cancellationToken);
+        await Task.WhenAll(policiesTask, businessHoursTask);
+
+        ViewBag.BusinessHours = await businessHoursTask;
+        return View(await policiesTask);
     }
 
     [HttpGet]

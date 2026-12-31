@@ -1,0 +1,78 @@
+@model DeskFlow.Application.DTOs.NotificationBellDto
+@{
+    var now = DateTime.UtcNow;
+}
+
+<div class="dropdown df-bell">
+    <button class="df-bell-btn@(Model.UnreadCount > 0 ? " has-unread" : "")" type="button" id="notifBell" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="@NotificationDisplay.UnreadLabel(Model.UnreadCount)" title="Notifications">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8" />
+            <path d="M13.7 20a2 2 0 0 1-3.4 0" />
+        </svg>
+        @if (Model.UnreadCount > 0)
+        {
+            <span class="df-bell-badge" aria-hidden="true">@NotificationDisplay.Badge(Model.UnreadCount)</span>
+        }
+    </button>
+
+    <div class="dropdown-menu dropdown-menu-end df-bell-menu" aria-labelledby="notifBell">
+        <div class="df-bell-head">
+            <span class="df-bell-title">Notifications</span>
+            @if (Model.UnreadCount > 0)
+            {
+                <span class="df-bell-count">@NotificationDisplay.Badge(Model.UnreadCount) unread</span>
+            }
+        </div>
+
+        @if (Model.Items.Count == 0)
+        {
+            <div class="df-bell-empty">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8" />
+                    <path d="M13.7 20a2 2 0 0 1-3.4 0" />
+                </svg>
+                <p>You're all caught up</p>
+                <span>Ticket activity and SLA alerts will show up here.</span>
+            </div>
+        }
+        else
+        {
+            <div class="df-bell-list">
+                @foreach (var item in Model.Items)
+                {
+                    <form method="post" asp-area="" asp-controller="Notifications" asp-action="Open">
+                        <input type="hidden" name="id" value="@item.Id" />
+                        <input type="hidden" name="filter" value="@NotificationFilters.All" />
+                        <button type="submit" class="df-bell-item@(item.IsRead ? "" : " is-unread")" title="@item.Message">
+                            <span class="df-bell-dot" aria-hidden="true"></span>
+                            <span class="df-bell-icon @NotificationDisplay.Tone(item.Type)">
+                                <partial name="_NotificationIcon" model="item.Type" />
+                            </span>
+                            <span class="df-bell-main">
+                                <span class="df-bell-item-title">@item.Title</span>
+                                <span class="df-bell-item-msg">@item.Message</span>
+                                <span class="df-bell-item-time">
+                                    <time datetime="@item.CreatedAtUtc.ToString("o")" title="@NotificationDisplay.Full(item.CreatedAtUtc)">@NotificationDisplay.When(item.CreatedAtUtc, now)</time>
+                                    @if (!string.IsNullOrEmpty(item.TicketNumber) && item.TicketId is not null)
+                                    {
+                                        <text> · </text><span class="df-mono">@item.TicketNumber</span>
+                                    }
+                                </span>
+                            </span>
+                        </button>
+                    </form>
+                }
+            </div>
+            <div class="df-bell-foot">
+                <a class="df-bell-all" asp-area="" asp-controller="Notifications" asp-action="Index">View all notifications</a>
+                @if (Model.UnreadCount > 0)
+                {
+                    <form method="post" asp-area="" asp-controller="Notifications" asp-action="MarkAllRead">
+                        <input type="hidden" name="filter" value="@NotificationFilters.All" />
+                        <button type="submit" class="df-bell-readall">Mark all as read</button>
+                    </form>
+                }
+            </div>
+        }
+    </div>
+</div>

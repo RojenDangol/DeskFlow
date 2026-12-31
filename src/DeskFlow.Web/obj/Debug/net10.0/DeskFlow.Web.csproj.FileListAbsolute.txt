@@ -301,6 +301,7 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\DeskFlow.Web.genruntimeconfig.cache
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\ref\DeskFlow.Web.dll
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\compressed\olcqwdb0k2-{0}-avev0rmvum-avev0rmvum.gz
-C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\compressed\j1v9kew06h-{0}-ijejotj1aw-ijejotj1aw.gz
-C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\DeskFlow.Web.sourcelink.json
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\compressed\j1v9kew06h-{0}-oz3cruux8t-oz3cruux8t.gz
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\compressed\029b01t55h-{0}-chc2rq03c2-chc2rq03c2.gz
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt

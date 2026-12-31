@@ -1,0 +1,132 @@
+@model DeskFlow.Web.Models.EmailSettingsViewModel
+
+@{
+    ViewData["Title"] = "Email Settings";
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage</p>
+        <h1 class="df-page-title">Email settings</h1>
+        <p class="df-page-sub">
+            Configure the SMTP server DeskFlow uses to send ticket and SLA notifications from the background queue.
+        </p>
+    </div>
+    <div class="df-page-actions">
+        <a class="btn btn-outline-primary" asp-controller="MyProfile" asp-action="Index">My preferences</a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">@success</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+<div class="df-edit-grid">
+    <div class="df-card">
+        <div class="df-card-head">
+            <h2 class="df-card-title">SMTP configuration</h2>
+            <span class="df-card-sub">
+                @(Model.IsEnabled ? "Notifications are currently enabled" : "Notifications are currently paused")
+            </span>
+        </div>
+        <div class="df-card-body">
+            <form asp-action="Index" method="post" novalidate>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 px-3 mb-3" role="alert"></div>
+
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" role="switch" asp-for="IsEnabled" />
+                    <label class="form-check-label fw-semibold" asp-for="IsEnabled"></label>
+                    <div class="form-text">
+                        When disabled, ticket and SLA events are not queued and pending messages wait until you turn this back on.
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-8 mb-3">
+                        <label asp-for="SmtpHost" class="form-label"></label>
+                        <input asp-for="SmtpHost" class="form-control" placeholder="smtp.example.com" />
+                        <span asp-validation-for="SmtpHost" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label asp-for="SmtpPort" class="form-label"></label>
+                        <input asp-for="SmtpPort" class="form-control" type="number" min="1" max="65535" />
+                        <span asp-validation-for="SmtpPort" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="SmtpUsername" class="form-label"></label>
+                        <input asp-for="SmtpUsername" class="form-control" autocomplete="off" placeholder="Optional for open relays" />
+                        <span asp-validation-for="SmtpUsername" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="SmtpPassword" class="form-label"></label>
+                        <input asp-for="SmtpPassword" class="form-control" autocomplete="new-password" placeholder="Leave blank if unchanged or not required" />
+                        <span asp-validation-for="SmtpPassword" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <div class="form-check mb-4">
+                    <input class="form-check-input" type="checkbox" asp-for="EnableSsl" />
+                    <label class="form-check-label" asp-for="EnableSsl"></label>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="SenderName" class="form-label"></label>
+                        <input asp-for="SenderName" class="form-control" placeholder="DeskFlow Helpdesk" />
+                        <span asp-validation-for="SenderName" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="SenderEmail" class="form-label"></label>
+                        <input asp-for="SenderEmail" class="form-control" placeholder="no-reply@example.com" />
+                        <span asp-validation-for="SenderEmail" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <div class="df-form-actions">
+                    <button type="submit" class="btn btn-primary">Save settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <aside class="df-card df-side-card">
+        <div class="df-card-head">
+            <h2 class="df-card-title">Send a test email</h2>
+            <span class="df-card-sub">Uses your saved SMTP settings</span>
+        </div>
+        <div class="df-card-body">
+            <form asp-action="SendTest" method="post" novalidate>
+                <div class="mb-3">
+                    <label class="form-label" for="testRecipient">Recipient email</label>
+                    <input id="testRecipient" name="testRecipient" type="email" class="form-control" value="@Model.TestRecipient" placeholder="you@example.com" required />
+                    <div class="form-text">Save your settings above before sending a test message.</div>
+                </div>
+                <button type="submit" class="btn btn-outline-primary w-100">Send test email</button>
+            </form>
+
+            <hr class="my-4" />
+
+            <p class="df-side-note mb-2">
+                <strong>Delivery queue:</strong> DeskFlow writes outgoing notifications to <code>EmailQueue</code> and a background worker sends them automatically every 30 seconds (up to 3 retries on failure).
+            </p>
+            @if (Model.UpdatedAtUtc.HasValue)
+            {
+                <p class="df-side-note mb-0">
+                    Last updated @Model.UpdatedAtUtc.Value.ToString("d MMM yyyy HH:mm 'UTC'")
+                </p>
+            }
+        </div>
+    </aside>
+</div>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}

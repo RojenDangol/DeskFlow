@@ -257,3 +257,4 @@ C:\Users\rojen.dangol\Documents\Default Project\tests\DeskFlow.UnitTests\obj\Deb
 C:\Users\rojen.dangol\Documents\Default Project\tests\DeskFlow.UnitTests\obj\Debug\net10.0\DeskFlow.UnitTests.pdb
 C:\Users\rojen.dangol\Documents\Default Project\tests\DeskFlow.UnitTests\obj\Debug\net10.0\DeskFlow.UnitTests.genruntimeconfig.cache
 C:\Users\rojen.dangol\Documents\Default Project\tests\DeskFlow.UnitTests\obj\Debug\net10.0\ref\DeskFlow.UnitTests.dll
+C:\Users\rojen.dangol\Documents\Default Project\tests\DeskFlow.UnitTests\obj\Debug\net10.0\DeskFlow.UnitTests.sourcelink.json

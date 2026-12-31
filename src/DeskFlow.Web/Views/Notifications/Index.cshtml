@@ -1,0 +1,170 @@
+@model DeskFlow.Web.Models.NotificationsViewModel
+
+@{
+    ViewData["Title"] = "Notifications";
+    var listTitle = Model.IsUnreadOnly ? "Unread" : "All notifications";
+    var listSub = Model.Items.Count == 0
+        ? (Model.IsUnreadOnly ? "Nothing waiting for you" : "Nothing here yet")
+        : $"{Model.Items.Count}{(Model.HasMore ? "+" : "")} shown, newest first";
+    var unreadLabel = Model.UnreadCount > 99 ? "99+" : Model.UnreadCount.ToString();
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Inbox</p>
+        <h1 class="df-page-title">Notifications</h1>
+        <p class="df-page-sub">
+            Ticket activity and SLA alerts that involve you. Unread items are marked and stay highlighted until you open or dismiss them.
+        </p>
+    </div>
+    <div class="df-page-actions">
+        <nav class="df-range" aria-label="Notification filter">
+            <a class="df-range-link@(!Model.IsUnreadOnly ? " is-active" : "")" asp-area="" asp-controller="Notifications" asp-action="Index" aria-current="@(!Model.IsUnreadOnly ? "true" : null)">All</a>
+            <a class="df-range-link@(Model.IsUnreadOnly ? " is-active" : "")" asp-area="" asp-controller="Notifications" asp-action="Index" asp-route-filter="@NotificationFilters.Unread" aria-current="@(Model.IsUnreadOnly ? "true" : null)">Unread@(Model.UnreadCount > 0 ? $" · {unreadLabel}" : "")</a>
+        </nav>
+        @if (Model.UnreadCount > 0)
+        {
+            <form method="post" asp-area="" asp-controller="Notifications" asp-action="MarkAllRead">
+                <input type="hidden" name="filter" value="@Model.Filter" />
+                <button type="submit" class="btn btn-outline-secondary df-notif-readall">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M2 12.5l4.2 4L14 8" />
+                        <path d="M11 12.5l3.2 4L22 8" />
+                    </svg>
+                    Mark all as read
+                </button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">@success</div>
+}
+
+<div class="df-notif-layout">
+    <div class="df-card">
+        <div class="df-card-head">
+            <h2 class="df-card-title">@listTitle</h2>
+            <span class="df-card-sub">@listSub</span>
+        </div>
+
+        @if (Model.Items.Count == 0)
+        {
+            <div class="df-empty">
+                <div class="df-empty-icon" aria-hidden="true">
+                    @if (Model.IsUnreadOnly)
+                    {
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8" />
+                            <path d="M13.7 20a2 2 0 0 1-3.4 0" />
+                            <path d="M9 4.6 12 7.5l3-2.9" />
+                        </svg>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.5-2.5-8" />
+                            <path d="M13.7 20a2 2 0 0 1-3.4 0" />
+                        </svg>
+                    }
+                </div>
+                @if (Model.IsUnreadOnly)
+                {
+                    <h3>You're all caught up</h3>
+                    <p>No unread notifications. New ticket activity and SLA alerts will show up here as they happen.</p>
+                    <div class="d-flex flex-wrap justify-content-center gap-2">
+                        <a class="btn btn-primary" asp-area="" asp-controller="Notifications" asp-action="Index">Show all notifications</a>
+                        <a class="btn btn-outline-primary" asp-area="" asp-controller="Tickets" asp-action="Index">Go to tickets</a>
+                    </div>
+                }
+                else
+                {
+                    <h3>No notifications yet</h3>
+                    <p>When tickets you're involved with get replies, change hands or move status — or an SLA target needs attention — you'll hear about it here.</p>
+                    <a class="btn btn-primary" asp-area="" asp-controller="Tickets" asp-action="Index">Go to tickets</a>
+                }
+            </div>
+        }
+        else
+        {
+            <ul class="df-notif-list">
+                @foreach (var item in Model.Items)
+                {
+                    <li class="df-notif@(item.IsRead ? "" : " is-unread")">
+                        <form method="post" asp-area="" asp-controller="Notifications" asp-action="Open" class="df-notif-open">
+                            <input type="hidden" name="id" value="@item.Id" />
+                            <input type="hidden" name="filter" value="@Model.Filter" />
+                            <button type="submit" class="df-notif-btn" title="@(item.TicketId is null ? "Open notification" : $"Open {item.TicketNumber ?? "ticket"}")">
+                                <span class="df-notif-icon @NotificationDisplay.Tone(item.Type)">
+                                    <partial name="_NotificationIcon" model="item.Type" />
+                                </span>
+                                <span class="df-notif-main">
+                                    <span class="df-notif-top">
+                                        <span class="df-notif-title">@item.Title</span>
+                                        <span class="df-notif-kind">@NotificationDisplay.Kind(item.Type)</span>
+                                        @if (!item.IsRead)
+                                        {
+                                            <span class="df-notif-new">New</span>
+                                        }
+                                    </span>
+                                    <span class="df-notif-msg">@item.Message</span>
+                                    <span class="df-notif-meta">
+                                        <time datetime="@item.CreatedAtUtc.ToString("o")" title="@NotificationDisplay.Full(item.CreatedAtUtc)">@NotificationDisplay.When(item.CreatedAtUtc, Model.NowUtc)</time>
+                                        @if (!string.IsNullOrEmpty(item.TicketNumber) && item.TicketId is not null)
+                                        {
+                                            <span class="df-notif-sep" aria-hidden="true">·</span>
+                                            <span class="df-mono">@item.TicketNumber</span>
+                                        }
+                                        <span class="df-notif-sep" aria-hidden="true">·</span>
+                                        <span>@NotificationDisplay.Full(item.CreatedAtUtc)</span>
+                                    </span>
+                                </span>
+                            </button>
+                        </form>
+                        @if (!item.IsRead)
+                        {
+                            <form method="post" asp-area="" asp-controller="Notifications" asp-action="MarkRead" class="df-notif-markform">
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input type="hidden" name="filter" value="@Model.Filter" />
+                                <button type="submit" class="df-notif-mark" title="Mark as read" aria-label="Mark &quot;@item.Title&quot; as read">
+                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4.5 12.5l4.5 4.5L19.5 6.5" />
+                                    </svg>
+                                </button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (Model.HasMore)
+            {
+                <div class="df-notif-foot">Showing the latest @Model.Take notifications. Older notifications are kept but not listed here.</div>
+            }
+        }
+    </div>
+
+    <div class="df-card df-side-card">
+        <div class="df-card-head">
+            <h2 class="df-card-title">What lands here</h2>
+        </div>
+        <div class="df-card-body">
+            <ul class="df-side-list">
+                <li><strong>New tickets</strong> — the service desk hears about every ticket as it is raised.</li>
+                <li><strong>Assignments</strong> — when a ticket is handed to you.</li>
+                <li><strong>Replies</strong> — the other side of a conversation. Internal notes only go to the assignee.</li>
+                <li><strong>Status changes</strong> — requesters are told when their ticket moves.</li>
+                <li><strong>SLA alerts</strong> — first-response and resolution targets that are about to run out or already past.</li>
+            </ul>
+
+            <h3 class="df-side-title">About SLA alerts</h3>
+            <p class="df-side-note">
+                Targets are checked every minute, and each alert is sent once per ticket and target. Alerts go to the assignee, or to everyone on the desk while a ticket is unassigned.
+            </p>
+            <p class="df-side-note mb-0">
+                The bell in the header shows your latest notifications and unread count from any page.
+            </p>
+        </div>
+    </div>
+</div>
