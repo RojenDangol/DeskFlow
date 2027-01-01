@@ -24,7 +24,7 @@
 - **Keep this file updated:** after each completed feature/model (or any meaningful change), update `HANDOFF.md` (status, DB counts/objects, key files, migrations, gotchas, next step) so the next session can resume with minimal context.
 
 ## 3) What is already implemented
-Completed models/features (in rough order): Clean Architecture + Identity/RBAC, Categories, User Profiles, SLA Policies, Core Ticket Workflow (create/assign/status), Comments (public/internal) + Attachments, SLA Dashboard, In-app Notifications, Business Hours, Email Notifications & Preferences, Audit Log / Activity Timeline, Canned Responses / Reply Templates, Knowledge Base / Help Articles, Reports & CSV Export, Auto-Assignment / Escalation Rules (confirmed working), Customer Satisfaction (CSAT) (confirmed working), **Ticket Merge / Linking** (latest, code complete; migration 014 applied, pending functional confirmation).
+Completed models/features (in rough order): Clean Architecture + Identity/RBAC, Categories, User Profiles, SLA Policies, Core Ticket Workflow (create/assign/status), Comments (public/internal) + Attachments, SLA Dashboard, In-app Notifications, Business Hours, Email Notifications & Preferences, Audit Log / Activity Timeline, Canned Responses / Reply Templates, Knowledge Base / Help Articles, Auto-Assignment / Escalation Rules (confirmed working), Customer Satisfaction (CSAT) (confirmed working), Ticket Merge / Linking (confirmed working), **Dashboard / Report Polish** (latest, code complete; migration 011 updated, pending functional confirmation).
 
 ### Email Notifications & Preferences (confirmed working)
 - Outbox queue (`dbo.EmailQueue`) + `EmailDispatchWorker` (30s). Admin SMTP settings `/EmailSettings`; per-user opt-ins on `/MyProfile`. Queueing wrapped in try/catch; actors excluded from own actions. Migration 007 applied.
@@ -41,10 +41,6 @@ Completed models/features (in rough order): Clean Architecture + Identity/RBAC, 
 - `dbo.KnowledgeArticles` + 6 SPs (`sp_KnowledgeArticle_*`). Migration 010 applied.
 - Public `/KnowledgeBase` (published-only, search/category filter) and `/KnowledgeBase/Article/{id}`. Staff manage at `/KnowledgeBaseManage` (draft/published).
 
-### Reports & CSV Export (migration applied, pending user confirmation)
-- **DB (no new table):** SP `dbo.sp_Report_Tickets(@FromUtc,@ToUtc,@Status,@Priority,@CategoryId,@AssigneeId,@Search)`. Migration 011 applied.
-- **UI:** `/Reports` (Admin/Agent) with filters (date/status/priority/category/assignee/search), summary cards, results table, and CSV export preserving filters.
-
 ### Auto-Assignment / Escalation Rules (confirmed working)
 - Tables `dbo.AssignmentRules`, `dbo.EscalationRules`, `dbo.TicketEscalationLogs`; migration 012 applied. Admin UI `/AutomationRules`.
 - Auto-assignment on ticket create via `sp_AssignmentRule_FindMatch` + existing assign flow. Escalations run in `SlaAlertWorker` via `sp_Escalation_Run` (deduped).
@@ -52,16 +48,18 @@ Completed models/features (in rough order): Clean Architecture + Identity/RBAC, 
 ### Customer Satisfaction (CSAT) (confirmed working)
 - Table `dbo.TicketSatisfactions`; migration 013 applied. Requester CSAT rating (1-5) & comment after resolution/closure.
 
-### Latest: Ticket Merge / Linking (migration applied, pending user confirmation)
-- **Purpose:** link related tickets or mark duplicates (Related, Duplicate) for staff/agents.
-- **DB:** table `dbo.TicketLinks` (SourceTicketId, TargetTicketId, LinkType 1=Related / 2=Duplicate, CreatedById, CreatedAtUtc; unique pair constraint, check Source != Target). Migration: `src/DeskFlow.Infrastructure/Database/Scripts/014_AddTicketLinks.sql` (applied).
-- **SPs (3):** `sp_TicketLink_GetByTicket`, `sp_TicketLink_Create` (validates both tickets exist, not self-link, not duplicate link pair; logs audit events on both tickets), `sp_TicketLink_Delete` (removes link and logs audit events on both tickets).
-- **App/Infra:** `Application/DTOs/TicketLinkDtos.cs`, `Interfaces/TicketLinkInterfaces.cs`, `Services/TicketLinkService.cs`, `Infrastructure/Repositories/TicketLinkRepository.cs` (Dapper/SP only). DI in `Web/Program.cs`.
-- **Web UI:** ticket details loads ticket links (`TicketLinkService.GetByTicketAsync`) and renders `Views/Tickets/_TicketLinks.cshtml`. Staff can view links, click linked ticket numbers, remove links, and add new links by specifying target ticket ID and relation type. POST actions: `TicketsController.CreateLink`, `TicketsController.DeleteLink`.
+### Ticket Merge / Linking (confirmed working)
+- Table `dbo.TicketLinks`; migration 014 applied. Linking related and duplicate tickets with audit events on both sides.
+
+### Latest: Dashboard / Report Polish (migration updated, pending user confirmation)
+- **Purpose:** expand `/Reports` to include customer satisfaction (CSAT) ratings, average rating summary card, star displays in report table, and CSAT columns in CSV export.
+- **DB:** updated SP `dbo.sp_Report_Tickets` (`LEFT JOIN dbo.TicketSatisfactions cs ON cs.TicketId = t.Id` selecting `cs.Rating AS CsatRating`, `cs.Comment AS CsatComment`). Migration: `src/DeskFlow.Infrastructure/Database/Scripts/011_AddReports.sql` (updated & applied).
+- **App layer:** `TicketReportRowDto` updated with `CsatRating` and `CsatComment`. `ReportService.BuildTicketsCsv` includes CSAT Rating and CSAT Comment columns in CSV export.
+- **Web UI:** `/Reports` view model calculates total CSAT responses and average rating. Reports view (`Views/Reports/Index.cshtml`) includes a CSAT summary KPI card and a CSAT column with star ratings and comments.
 
 ## 4) DB catalog status
 - `Database/README.md` documents **29 tables / 90 stored procedures** (includes migrations through `014_AddTicketLinks`).
-- Root catalog updated for `TicketLinks` and the 3 Ticket Link SPs.
+- Root catalog updated for `sp_Report_Tickets` (CSAT integration).
 
 ## 5) Build / run / quick checks
 ```powershell
@@ -70,21 +68,21 @@ dotnet run --project src/DeskFlow.Web/DeskFlow.Web.csproj   # http://localhost:5
 ```
 Ad-hoc SQL checks:
 ```powershell
-sqlcmd -S "URANUS-PC-13\SQLEXPRESS2022" -d DeskFlowDb -U sa -P "P@ssw0rD" -C -I -Q "SELECT TOP 10 * FROM dbo.TicketLinks ORDER BY Id DESC;"
+sqlcmd -S "URANUS-PC-13\SQLEXPRESS2022" -d DeskFlowDb -U sa -P "P@ssw0rD" -C -I -Q "SELECT TOP 10 * FROM dbo.TicketSatisfactions ORDER BY Id DESC;"
 ```
 
 ## 6) Known gotchas
 - `rpswa.dswa.cache.json` lock/build issues can happen if `dotnet build` runs while the web app is running. (This session: running app locked DLLs; web build passed with `-p:OutDir=bin\BuildCheck\`.)
 - Email sending is disabled until an Admin enables it in `/EmailSettings`.
 - Background dispatch is in-process (`EmailDispatchWorker`); app must be running to drain `EmailQueue`. Escalation rules run inside `SlaAlertWorker`.
-- Migrations 008-014 are applied. Functional confirmation still pending for Audit Log, Canned Responses, Knowledge Base, Reports, CSAT (confirmed working), and Ticket Linking.
+- Migrations 008-014 are applied. Functional confirmation still pending for Audit Log, Canned Responses, Knowledge Base, Reports (polished with CSAT), and Ticket Linking (Auto-Assignment/Escalation and CSAT confirmed working).
 - `sqlcmd -E` (Windows auth) failed in this shell for `DeskFlowDb`; SQL auth (`sa`) worked when provided.
 - Audit events are logged going forward; existing tickets will not have historical backfilled events.
 - `Database/README.md` migration entries point to `src/DeskFlow.Infrastructure/Database/Scripts/...` (not duplicated into `Database/Migrations/`).
 
 ## 7) Current state / next step
-- **Status:** Ticket Merge / Linking implemented, migration 014 applied, DB objects verified, and `dotnet build` (web, alt outdir due to locked running app) passes with 0 errors / existing NuGet warnings only. Functional testing/confirmation pending.
-- **Next:** User tests Ticket Linking (go to any ticket details as staff, link another ticket ID as Related or Duplicate, verify audit logs and navigation; then test unlinking). After confirmation, pick next model (one at a time).
-- **Good next candidates:** Dashboard/report polish (include CSAT/metrics), SLA pause/on-hold handling, or custom ticket fields.
+- **Status:** Dashboard / Report Polish implemented, `sp_Report_Tickets` updated with CSAT metrics, CSV export updated, reports view polished with CSAT KPI card and star ratings, build passes. Functional testing/confirmation pending.
+- **Next:** User tests polished Reports page (`/Reports` filters, CSAT average/responses summary card, star rating column, CSV export with CSAT columns). After confirmation, pick next model (one at a time).
+- **Good next candidates:** SLA pause/on-hold handling or custom ticket fields.
 - **Before starting next model:** confirm with user; consider committing current dirty work. Follow one-model-at-a-time rule and update `Database/` catalog + README counts for any new DB objects.
 - **Maintenance:** update this `HANDOFF.md` after each feature/model is completed (or whenever project state changes) so it stays the single source of resume context.

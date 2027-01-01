@@ -455,3 +455,4 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\DeskFlow.Web.pdb
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\DeskFlow.Web.genruntimeconfig.cache
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\ref\DeskFlow.Web.dll
+C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt

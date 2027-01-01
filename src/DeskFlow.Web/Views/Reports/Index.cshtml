@@ -2,7 +2,7 @@
 @using DeskFlow.Domain.Enums
 
 @{
-    ViewData["Title"] = "Reports";
+    ViewData["Title"] = "Reports & Analytics";
     string SlaBadge(bool met, bool breached)
     {
         if (met) return "bg-success";
@@ -15,13 +15,14 @@
         if (breached) return "Breached";
         return "Pending";
     }
+    string Stars(byte rating) => new string('\u2605', rating) + new string('\u2606', 5 - rating);
 }
 
 <div class="df-page-head">
     <div>
         <p class="df-eyebrow">Insights</p>
-        <h1 class="df-page-title">Reports</h1>
-        <p class="df-page-sub">Filter tickets and export the result as CSV.</p>
+        <h1 class="df-page-title">Reports & Analytics</h1>
+        <p class="df-page-sub">Filter tickets, analyze SLA and CSAT metrics, and export reports as CSV.</p>
     </div>
     <div class="df-page-actions">
         <a class="btn btn-outline-primary"
@@ -76,15 +77,16 @@
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Tickets</div><div class="fs-4 fw-semibold">@Model.Total</div></div></div></div>
-    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Open</div><div class="fs-4 fw-semibold">@Model.Open</div></div></div></div>
-    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Response breached</div><div class="fs-4 fw-semibold text-danger">@Model.FirstResponseBreached</div></div></div></div>
-    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Resolution breached</div><div class="fs-4 fw-semibold text-danger">@Model.ResolutionBreached</div></div></div></div>
+    <div class="col-sm-6 col-xl-2"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Total tickets</div><div class="fs-4 fw-semibold">@Model.Total</div></div></div></div>
+    <div class="col-sm-6 col-xl-2"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Open</div><div class="fs-4 fw-semibold">@Model.Open</div></div></div></div>
+    <div class="col-sm-6 col-xl-2"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Response breached</div><div class="fs-4 fw-semibold text-danger">@Model.FirstResponseBreached</div></div></div></div>
+    <div class="col-sm-6 col-xl-2"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Resolution breached</div><div class="fs-4 fw-semibold text-danger">@Model.ResolutionBreached</div></div></div></div>
+    <div class="col-sm-6 col-xl-4"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Customer Satisfaction (CSAT)</div><div class="d-flex align-items-baseline gap-2"><span class="fs-4 fw-semibold">@(Model.CsatCount > 0 ? Model.CsatAverage.ToString("0.1") + " / 5" : "No ratings")</span><span class="text-muted small">(@Model.CsatCount responses)</span></div></div></div></div>
 </div>
 
 <div class="df-card">
     <div class="df-card-head">
-        <h2 class="df-card-title">Tickets</h2>
+        <h2 class="df-card-title">Tickets & Analytics</h2>
         <span class="df-count">@Model.Total rows</span>
     </div>
     <div class="table-responsive">
@@ -99,13 +101,14 @@
                     <th>Created (UTC)</th>
                     <th>First response</th>
                     <th>Resolution</th>
+                    <th>CSAT</th>
                 </tr>
             </thead>
             <tbody>
             @if (Model.Rows.Count == 0)
             {
                 <tr>
-                    <td colspan="8" class="df-empty">
+                    <td colspan="9" class="df-empty">
                         <p class="df-empty-title">No tickets match these filters</p>
                         <p class="df-empty-text">Try widening the date range or clearing filters.</p>
                     </td>
@@ -130,6 +133,17 @@
                         <td class="text-muted">@row.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
                         <td><span class="badge @SlaBadge(row.FirstResponseMet, row.FirstResponseBreached)">@SlaText(row.FirstResponseMet, row.FirstResponseBreached)</span></td>
                         <td><span class="badge @SlaBadge(row.ResolutionMet, row.ResolutionBreached)">@SlaText(row.ResolutionMet, row.ResolutionBreached)</span></td>
+                        <td>
+                            @if (row.CsatRating.HasValue)
+                            {
+                                <span class="text-warning" title="@row.CsatComment">@Stars(row.CsatRating.Value)</span>
+                                <div class="text-muted small">@row.CsatRating.Value/5</div>
+                            }
+                            else
+                            {
+                                <span class="text-muted">-</span>
+                            }
+                        </td>
                     </tr>
                 }
             }

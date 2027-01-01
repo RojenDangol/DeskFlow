@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("DeskFlow.Infrastructure")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+614449a320037fb533a7cc0a42675aa8a7cba5a0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+116f2d85158f0b63de9926092b008ec947486c65")]
 [assembly: System.Reflection.AssemblyProductAttribute("DeskFlow.Infrastructure")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DeskFlow.Infrastructure")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

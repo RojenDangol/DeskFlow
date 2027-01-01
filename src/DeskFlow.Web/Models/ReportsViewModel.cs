@@ -29,4 +29,7 @@ public sealed class ReportsIndexViewModel
     public int Open => Rows.Count(r => !r.ResolvedAtUtc.HasValue);
     public int FirstResponseBreached => Rows.Count(r => r.FirstResponseBreached);
     public int ResolutionBreached => Rows.Count(r => r.ResolutionBreached);
+
+    public int CsatCount => Rows.Count(r => r.CsatRating.HasValue);
+    public double CsatAverage => CsatCount > 0 ? Rows.Where(r => r.CsatRating.HasValue).Average(r => r.CsatRating!.Value) : 0;
 }

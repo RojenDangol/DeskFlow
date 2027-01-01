@@ -21,6 +21,8 @@ public sealed class TicketReportRowDto
     public bool FirstResponseBreached { get; set; }
     public bool ResolutionMet { get; set; }
     public bool ResolutionBreached { get; set; }
+    public byte? CsatRating { get; set; }
+    public string? CsatComment { get; set; }
 }
 
 public sealed record TicketReportFilter(

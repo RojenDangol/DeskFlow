@@ -28,12 +28,13 @@ public sealed class ReportService(IReportRepository repository) : IReportService
     {
         ArgumentNullException.ThrowIfNull(rows);
         var sb = new StringBuilder();
-        sb.AppendLine("Ticket Number,Subject,Status,Priority,Category,Requester,Requester Email,Assignee,SLA Policy,Created (UTC),First Responded (UTC),First Response Due (UTC),First Response Result,Resolved (UTC),Resolution Due (UTC),Resolution Result");
+        sb.AppendLine("Ticket Number,Subject,Status,Priority,Category,Requester,Requester Email,Assignee,SLA Policy,Created (UTC),First Responded (UTC),First Response Due (UTC),First Response Result,Resolved (UTC),Resolution Due (UTC),Resolution Result,CSAT Rating,CSAT Comment");
 
         foreach (var r in rows)
         {
             var status = Enum.IsDefined(typeof(TicketStatus), (int)r.Status) ? ((TicketStatus)r.Status).ToString() : r.Status.ToString(CultureInfo.InvariantCulture);
             var priority = Enum.IsDefined(typeof(TicketPriority), (int)r.Priority) ? ((TicketPriority)r.Priority).ToString() : r.Priority.ToString(CultureInfo.InvariantCulture);
+            var csatRating = r.CsatRating.HasValue ? r.CsatRating.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
             sb.AppendLine(string.Join(",",
                 Csv(r.TicketNumber),
                 Csv(r.Subject),
@@ -50,7 +51,9 @@ public sealed class ReportService(IReportRepository repository) : IReportService
                 Csv(ResponseResult(r)),
                 Csv(FormatDate(r.ResolvedAtUtc)),
                 Csv(FormatDate(r.ResolutionDueAtUtc)),
-                Csv(ResolutionResult(r))));
+                Csv(ResolutionResult(r)),
+                Csv(csatRating),
+                Csv(r.CsatComment)));
         }
 
         // UTF-8 BOM helps Excel open UTF-8 CSVs correctly.

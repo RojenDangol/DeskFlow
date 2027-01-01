@@ -6,7 +6,7 @@ GO
 SET ANSI_NULLS ON;
 GO
 
--- Ticket/SLA report rows. Used by the Reports page and CSV export.
+-- Ticket/SLA report rows with CSAT metrics. Used by the Reports page and CSV export.
 -- Filters are optional; NULL means "all".
 CREATE OR ALTER PROCEDURE dbo.sp_Report_Tickets
     @FromUtc     DATETIME2(7) = NULL,
@@ -59,7 +59,9 @@ BEGIN
               OR (t.ResolvedAtUtc IS NULL AND t.ResolutionDueAtUtc < @Now)
             THEN CAST(1 AS BIT)
             ELSE CAST(0 AS BIT)
-        END AS ResolutionBreached
+        END AS ResolutionBreached,
+        cs.Rating AS CsatRating,
+        cs.Comment AS CsatComment
     FROM dbo.Tickets t
     INNER JOIN dbo.Categories c ON c.Id = t.CategoryId
     INNER JOIN dbo.AspNetUsers ru ON ru.Id = t.RequesterId
@@ -67,6 +69,7 @@ BEGIN
     LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
     LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
     LEFT JOIN dbo.SlaPolicies p ON p.Id = t.SlaPolicyId
+    LEFT JOIN dbo.TicketSatisfactions cs ON cs.TicketId = t.Id
     WHERE (@FromUtc IS NULL OR t.CreatedAtUtc >= @FromUtc)
       AND (@ToUtc IS NULL OR t.CreatedAtUtc < @ToUtc)
       AND (@Status IS NULL OR t.Status = @Status)
