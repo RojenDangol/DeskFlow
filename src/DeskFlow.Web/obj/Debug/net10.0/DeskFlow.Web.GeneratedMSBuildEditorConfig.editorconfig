@@ -35,6 +35,18 @@ build_property.EnableCodeStyleSeverity =
 build_metadata.AdditionalFiles.TargetPath = QXJlYXNcSWRlbnRpdHlcUGFnZXNcX1ZpZXdTdGFydC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/AutomationRules/AssignmentRuleForm.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQXV0b21hdGlvblJ1bGVzXEFzc2lnbm1lbnRSdWxlRm9ybS5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/AutomationRules/EscalationRuleForm.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQXV0b21hdGlvblJ1bGVzXEVzY2FsYXRpb25SdWxlRm9ybS5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/AutomationRules/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQXV0b21hdGlvblJ1bGVzXEluZGV4LmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
 [C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/BusinessHours/Index.cshtml]
 build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQnVzaW5lc3NIb3Vyc1xJbmRleC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
@@ -169,6 +181,10 @@ build_metadata.AdditionalFiles.CssScope =
 
 [C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/Tickets/_Comments.cshtml]
 build_metadata.AdditionalFiles.TargetPath = Vmlld3NcVGlja2V0c1xfQ29tbWVudHMuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/Tickets/_Satisfaction.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcVGlja2V0c1xfU2F0aXNmYWN0aW9uLmNzaHRtbA==
 build_metadata.AdditionalFiles.CssScope = 
 
 [C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/UserProfiles/Edit.cshtml]

@@ -1,0 +1,112 @@
+﻿@model DeskFlow.Web.Models.AutomationRulesViewModel
+@using DeskFlow.Domain.Enums
+@{
+    ViewData["Title"] = "Automation Rules";
+    string PriorityLabel(byte? p) => p.HasValue && Enum.IsDefined(typeof(TicketPriority), (int)p.Value) ? ((TicketPriority)p.Value).ToString() : "Any";
+    string TriggerLabel(byte t) => t == 1 ? "At risk" : "Breached";
+    string TargetLabel(byte t) => t switch { 1 => "First response", 2 => "Resolution", _ => "Any" };
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage</p>
+        <h1 class="df-page-title">Automation rules</h1>
+        <p class="df-page-sub">Auto-assign new tickets and escalate tickets when SLA targets are at risk or breached.</p>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">@success</div>
+}
+
+<div class="df-card mb-4">
+    <div class="df-card-head">
+        <h2 class="df-card-title">Assignment rules</h2>
+        <a class="btn btn-sm btn-primary" asp-action="CreateAssignment">New assignment rule</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle df-table mb-0">
+            <thead><tr><th>Name</th><th>Category</th><th>Priority</th><th>Assign to</th><th>Order</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+            @if (Model.AssignmentRules.Count == 0)
+            {
+                <tr><td colspan="7" class="df-empty"><p class="df-empty-title">No assignment rules</p><p class="df-empty-text">New tickets will remain unassigned unless manually assigned.</p></td></tr>
+            }
+            else
+            {
+                foreach (var r in Model.AssignmentRules)
+                {
+                    <tr>
+                        <td class="fw-semibold">@r.Name</td>
+                        <td>@(r.CategoryName ?? "Any")</td>
+                        <td>@PriorityLabel(r.Priority)</td>
+                        <td>@(r.AssigneeName ?? r.AssigneeId)</td>
+                        <td>@r.SortOrder</td>
+                        <td>@if (r.IsActive){<span class="badge bg-success">Active</span>} else {<span class="badge bg-secondary">Inactive</span>}</td>
+                        <td class="text-end">
+                            <div class="df-row-actions">
+                                <a class="btn btn-sm btn-outline-primary" asp-action="EditAssignment" asp-route-id="@r.Id">Edit</a>
+                                @if (r.IsActive)
+                                {
+                                    <form asp-action="DeactivateAssignment" asp-route-id="@r.Id" method="post" class="d-inline" onsubmit="return confirm('Deactivate this rule?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="df-card">
+    <div class="df-card-head">
+        <h2 class="df-card-title">Escalation rules</h2>
+        <a class="btn btn-sm btn-primary" asp-action="CreateEscalation">New escalation rule</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle df-table mb-0">
+            <thead><tr><th>Name</th><th>Trigger</th><th>Target</th><th>Match</th><th>Action</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+            @if (Model.EscalationRules.Count == 0)
+            {
+                <tr><td colspan="7" class="df-empty"><p class="df-empty-title">No escalation rules</p><p class="df-empty-text">SLA alerts will still notify staff, but no automatic reassignment/priority change will happen.</p></td></tr>
+            }
+            else
+            {
+                foreach (var r in Model.EscalationRules)
+                {
+                    var match = (r.CategoryName ?? "Any category") + " / " + PriorityLabel(r.Priority);
+                    var action = string.Join(", ", new[] {
+                        string.IsNullOrWhiteSpace(r.AssignToName) ? null : $"Assign to {r.AssignToName}",
+                        r.SetPriority.HasValue && Enum.IsDefined(typeof(TicketPriority),(int)r.SetPriority.Value) ? $"Set priority {((TicketPriority)r.SetPriority.Value)}" : null
+                    }.Where(x => x != null));
+                    <tr>
+                        <td class="fw-semibold">@r.Name</td>
+                        <td>@TriggerLabel(r.TriggerType)</td>
+                        <td>@TargetLabel(r.SlaTarget)</td>
+                        <td>@match</td>
+                        <td>@action</td>
+                        <td>@if (r.IsActive){<span class="badge bg-success">Active</span>} else {<span class="badge bg-secondary">Inactive</span>}</td>
+                        <td class="text-end">
+                            <div class="df-row-actions">
+                                <a class="btn btn-sm btn-outline-primary" asp-action="EditEscalation" asp-route-id="@r.Id">Edit</a>
+                                @if (r.IsActive)
+                                {
+                                    <form asp-action="DeactivateEscalation" asp-route-id="@r.Id" method="post" class="d-inline" onsubmit="return confirm('Deactivate this rule?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Deactivate</button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

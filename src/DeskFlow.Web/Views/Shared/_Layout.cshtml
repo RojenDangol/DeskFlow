@@ -10,9 +10,9 @@
     var isSignedIn = User.Identity?.IsAuthenticated == true;
     var isAdmin = User.IsInRole("Administrator");
     var isStaff = isAdmin || User.IsInRole("Agent");
-    var isManageActive = currentController == "Categories" || currentController == "SlaPolicies" || currentController == "BusinessHours" || currentController == "EmailSettings" || currentController == "UserProfiles" || currentController == "CannedResponses" || currentController == "KnowledgeBaseManage" || currentController == "Reports";
+    var isManageActive = currentController == "Categories" || currentController == "SlaPolicies" || currentController == "BusinessHours" || currentController == "EmailSettings" || currentController == "UserProfiles" || currentController == "CannedResponses" || currentController == "KnowledgeBaseManage" || currentController == "Reports" || currentController == "AutomationRules";
     var pageTitle = ViewData["Title"] as string;
-    var documentTitle = string.IsNullOrWhiteSpace(pageTitle) ? "DeskFlow Â· Helpdesk & SLA" : $"{pageTitle} Â· DeskFlow";
+    var documentTitle = string.IsNullOrWhiteSpace(pageTitle) ? "DeskFlow Ã‚Â· Helpdesk & SLA" : $"{pageTitle} Ã‚Â· DeskFlow";
 }
 <!DOCTYPE html>
 <html lang="en" data-bs-theme="light">
@@ -108,6 +108,10 @@
                                     <li><a class="dropdown-item @(currentController == "Reports" ? "active" : "")" asp-controller="Reports" asp-action="Index">Reports</a></li>
                                     @if (isAdmin)
                                     {
+                                        <li><a class="dropdown-item @(currentController == "AutomationRules" ? "active" : "")" asp-controller="AutomationRules" asp-action="Index">Automation rules</a></li>
+                                    }
+                                    @if (isAdmin)
+                                    {
                                         <li><hr class="dropdown-divider" /></li>
                                         <li><a class="dropdown-item @(currentController == "Categories" ? "active" : "")" asp-controller="Categories" asp-action="Index">Categories</a></li>
                                         <li><a class="dropdown-item @(currentController == "SlaPolicies" ? "active" : "")" asp-controller="SlaPolicies" asp-action="Index">SLA Policies</a></li>
@@ -136,9 +140,9 @@
         <div class="container-fluid px-4 px-lg-5 df-footer-inner">
             <span class="df-footer-brand">
                 <span class="df-footer-dot" aria-hidden="true"></span>
-                DeskFlow Â· Helpdesk &amp; SLA management
+                DeskFlow Ã‚Â· Helpdesk &amp; SLA management
             </span>
-            <span>&copy; @DateTime.Now.Year DeskFlow Â· <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></span>
+            <span>&copy; @DateTime.Now.Year DeskFlow Ã‚Â· <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></span>
         </div>
     </footer>
 

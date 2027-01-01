@@ -31,6 +31,13 @@ public sealed class SlaAlertWorker(
                     logger.LogInformation("SLA alert check created {Count} notification(s).", created);
                     await TryQueueSlaAlertEmailsAsync(scope.ServiceProvider, created, stoppingToken);
                 }
+
+                var escalationService = scope.ServiceProvider.GetRequiredService<IEscalationRuleService>();
+                var escalations = await escalationService.RunAsync(atRiskMinutes, stoppingToken);
+                if (escalations > 0)
+                {
+                    logger.LogInformation("Escalation rules applied {Count} action(s).", escalations);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

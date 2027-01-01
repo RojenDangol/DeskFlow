@@ -52,6 +52,12 @@ builder.Services.AddScoped<IKnowledgeArticleRepository, KnowledgeArticleReposito
 builder.Services.AddScoped<IKnowledgeArticleService, KnowledgeArticleService>();
 builder.Services.AddScoped<IReportRepository, ReportRepository>();
 builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IAssignmentRuleRepository, AssignmentRuleRepository>();
+builder.Services.AddScoped<IAssignmentRuleService, AssignmentRuleService>();
+builder.Services.AddScoped<IEscalationRuleRepository, EscalationRuleRepository>();
+builder.Services.AddScoped<IEscalationRuleService, EscalationRuleService>();
+builder.Services.AddScoped<ITicketSatisfactionRepository, TicketSatisfactionRepository>();
+builder.Services.AddScoped<ITicketSatisfactionService, TicketSatisfactionService>();
 
 // Periodically writes SLA at-risk / breach notifications (idempotent; safe to run on every start).
 builder.Services.AddHostedService<SlaAlertWorker>();

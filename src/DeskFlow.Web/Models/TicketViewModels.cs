@@ -28,7 +28,18 @@ public sealed class TicketDetailsViewModel
     public IReadOnlyList<TicketAttachmentDto> Attachments { get; set; } = Array.Empty<TicketAttachmentDto>();
     public IReadOnlyList<TicketAuditEventDto> AuditEvents { get; set; } = Array.Empty<TicketAuditEventDto>();
     public IReadOnlyList<CannedResponseDto> CannedResponses { get; set; } = Array.Empty<CannedResponseDto>();
+    public TicketSatisfactionDto? Satisfaction { get; set; }
+    public SubmitSatisfactionViewModel SatisfactionInput { get; set; } = new();
     public string? CurrentUserId { get; set; }
+}
+
+public sealed class SubmitSatisfactionViewModel
+{
+    public int TicketId { get; set; }
+    [System.ComponentModel.DataAnnotations.Range(1, 5)]
+    public byte Rating { get; set; } = 5;
+    [System.ComponentModel.DataAnnotations.StringLength(1000)]
+    public string? Comment { get; set; }
 }
 
 public static class TicketDisplay

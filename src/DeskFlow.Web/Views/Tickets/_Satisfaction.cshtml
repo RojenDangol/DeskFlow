@@ -1,0 +1,60 @@
+﻿@model DeskFlow.Web.Models.TicketDetailsViewModel
+@using DeskFlow.Domain.Enums
+@{
+    var ticket = Model.Ticket;
+    var isRequester = string.Equals(Model.CurrentUserId, ticket.RequesterId, StringComparison.Ordinal);
+    var isClosedState = ticket.Status is TicketStatus.Resolved or TicketStatus.Closed;
+    var canSubmit = isRequester && isClosedState && Model.Satisfaction is null;
+    string Stars(byte rating) => new string('\u2605', rating) + new string('\u2606', 5 - rating);
+}
+
+<div class="df-card mb-4">
+    <div class="df-card-head">
+        <h2 class="df-card-title">Customer feedback</h2>
+        <span class="df-card-sub">CSAT</span>
+    </div>
+    <div class="df-card-body">
+        @if (Model.Satisfaction is not null)
+        {
+            <div class="mb-2">
+                <span class="fs-5 text-warning" aria-label="Rating @Model.Satisfaction.Rating out of 5">@Stars(Model.Satisfaction.Rating)</span>
+                <span class="ms-2 text-muted">@Model.Satisfaction.Rating/5</span>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.Satisfaction.Comment))
+            {
+                <p class="mb-2">@Model.Satisfaction.Comment</p>
+            }
+            <p class="df-meta-text mb-0">Submitted @Model.Satisfaction.CreatedAtUtc.ToString("d MMM yyyy, HH:mm") UTC@(string.IsNullOrWhiteSpace(Model.Satisfaction.RequesterName) ? "" : $" by {Model.Satisfaction.RequesterName}").</p>
+        }
+        else if (canSubmit)
+        {
+            <p class="text-muted">How was the support for this ticket?</p>
+            <form asp-action="SubmitSatisfaction" asp-route-id="@ticket.Id" method="post">
+                <input type="hidden" name="TicketId" value="@ticket.Id" />
+                <div class="mb-3">
+                    <label class="form-label" for="csat-rating">Rating</label>
+                    <select id="csat-rating" name="Rating" class="form-select" style="max-width: 220px;">
+                        <option value="5" selected>5 - Excellent</option>
+                        <option value="4">4 - Good</option>
+                        <option value="3">3 - Okay</option>
+                        <option value="2">2 - Poor</option>
+                        <option value="1">1 - Very poor</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="csat-comment">Comment (optional)</label>
+                    <textarea id="csat-comment" name="Comment" class="form-control" rows="3" maxlength="1000" placeholder="What went well, or what could be better?"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Submit feedback</button>
+            </form>
+        }
+        else if (isRequester && !isClosedState)
+        {
+            <p class="text-muted mb-0">You can rate this ticket after it is resolved or closed.</p>
+        }
+        else
+        {
+            <p class="text-muted mb-0">No feedback submitted yet.</p>
+        }
+    </div>
+</div>

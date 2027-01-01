@@ -19,6 +19,8 @@ public sealed class TicketsController(
     ITicketAttachmentService ticketAttachmentService,
     ITicketAuditService ticketAuditService,
     ICannedResponseService cannedResponseService,
+    IAssignmentRuleService assignmentRuleService,
+    ITicketSatisfactionService ticketSatisfactionService,
     IEmailService emailService,
     UserManager<ApplicationUser> userManager,
     ILogger<TicketsController> logger) : Controller
@@ -57,7 +59,9 @@ public sealed class TicketsController(
             CurrentUserId = userId,
             Comments = await ticketCommentService.GetByTicketAsync(id, IsStaff, cancellationToken),
             Attachments = await ticketAttachmentService.GetByTicketAsync(id, cancellationToken),
-            AuditEvents = await ticketAuditService.GetByTicketAsync(id, IsStaff, cancellationToken)
+            AuditEvents = await ticketAuditService.GetByTicketAsync(id, IsStaff, cancellationToken),
+            Satisfaction = await ticketSatisfactionService.GetByTicketAsync(id, cancellationToken),
+            SatisfactionInput = new SubmitSatisfactionViewModel { TicketId = id }
         };
 
         if (IsStaff)
@@ -106,6 +110,24 @@ public sealed class TicketsController(
 
             await TryQueueTicketCreatedEmailsAsync(id, userId, cancellationToken);
 
+            try
+            {
+                var matchedAssigneeId = await assignmentRuleService.FindAssigneeAsync(model.CategoryId, (byte)model.Priority, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(matchedAssigneeId))
+                {
+                    var assigned = await ticketService.AssignAsync(id, matchedAssigneeId, null, cancellationToken);
+                    if (assigned)
+                    {
+                        var ticket = await ticketService.GetByIdAsync(id, cancellationToken);
+                        await TryQueueTicketAssignedEmailAsync(id, matchedAssigneeId, cancellationToken);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Auto-assignment rule failed for ticket {TicketId}.", id);
+            }
+
             TempData["Success"] = "Ticket created.";
             return RedirectToAction(nameof(Details), new { id });
         }
@@ -133,6 +155,54 @@ public sealed class TicketsController(
                 await TryQueueTicketAssignedEmailAsync(id, assigneeId, cancellationToken);
 
             TempData["Success"] = "Ticket assigned.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            TempData["Error"] = ex.Message;
+        }
+
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SubmitSatisfaction(int id, SubmitSatisfactionViewModel model, CancellationToken cancellationToken)
+    {
+        if (id != model.TicketId)
+            return BadRequest();
+
+        var ticket = await ticketService.GetByIdAsync(id, cancellationToken);
+        if (ticket is null)
+            return NotFound();
+
+        var userId = userManager.GetUserId(User);
+        if (string.IsNullOrEmpty(userId))
+            return Challenge();
+
+        if (!string.Equals(ticket.RequesterId, userId, StringComparison.Ordinal))
+            return Forbid();
+
+        if (ticket.Status is not (TicketStatus.Resolved or TicketStatus.Closed))
+        {
+            TempData["Error"] = "Feedback can only be submitted after the ticket is resolved or closed.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        if (model.Rating < 1 || model.Rating > 5)
+            ModelState.AddModelError(nameof(model.Rating), "Please select a rating between 1 and 5.");
+
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Could not submit feedback. Please select a rating (1-5) and keep comment under 1000 characters.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        try
+        {
+            await ticketSatisfactionService.SubmitAsync(
+                new SubmitTicketSatisfactionRequest(id, userId, model.Rating, model.Comment),
+                cancellationToken);
+            TempData["Success"] = "Thank you for your feedback.";
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -292,3 +362,4 @@ public sealed class TicketsController(
         </div>
         """;
 }
+

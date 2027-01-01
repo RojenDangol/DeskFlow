@@ -288,3 +288,100 @@ BEGIN
     CREATE INDEX IX_KnowledgeArticles_CategoryId ON dbo.KnowledgeArticles (CategoryId);
 END
 GO
+GO
+
+IF OBJECT_ID(N'dbo.AssignmentRules', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.AssignmentRules
+    (
+        Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_AssignmentRules PRIMARY KEY,
+        Name         NVARCHAR(120)     NOT NULL,
+        CategoryId   INT               NULL,
+        Priority     TINYINT           NULL,
+        AssigneeId   NVARCHAR(450)     NOT NULL,
+        SortOrder    INT               NOT NULL CONSTRAINT DF_AssignmentRules_SortOrder DEFAULT (100),
+        IsActive     BIT               NOT NULL CONSTRAINT DF_AssignmentRules_IsActive DEFAULT (1),
+        CreatedAtUtc DATETIME2(7)      NOT NULL CONSTRAINT DF_AssignmentRules_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
+        UpdatedAtUtc DATETIME2(7)      NULL,
+        CONSTRAINT FK_AssignmentRules_Category FOREIGN KEY (CategoryId) REFERENCES dbo.Categories (Id),
+        CONSTRAINT FK_AssignmentRules_Assignee FOREIGN KEY (AssigneeId) REFERENCES dbo.AspNetUsers (Id),
+        CONSTRAINT CK_AssignmentRules_Name CHECK (LEN(LTRIM(RTRIM(Name))) > 0),
+        CONSTRAINT CK_AssignmentRules_Priority CHECK (Priority IS NULL OR Priority BETWEEN 1 AND 4),
+        CONSTRAINT CK_AssignmentRules_SortOrder CHECK (SortOrder >= 0)
+    );
+
+    CREATE INDEX IX_AssignmentRules_Active_Order ON dbo.AssignmentRules (IsActive, SortOrder, Id);
+    CREATE INDEX IX_AssignmentRules_Category_Priority ON dbo.AssignmentRules (CategoryId, Priority);
+END
+GO
+
+IF OBJECT_ID(N'dbo.EscalationRules', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.EscalationRules
+    (
+        Id             INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_EscalationRules PRIMARY KEY,
+        Name           NVARCHAR(120)     NOT NULL,
+        TriggerType    TINYINT           NOT NULL,
+        SlaTarget      TINYINT           NOT NULL,
+        CategoryId     INT               NULL,
+        Priority       TINYINT           NULL,
+        AssignToUserId NVARCHAR(450)     NULL,
+        SetPriority    TINYINT           NULL,
+        IsActive       BIT               NOT NULL CONSTRAINT DF_EscalationRules_IsActive DEFAULT (1),
+        CreatedAtUtc   DATETIME2(7)      NOT NULL CONSTRAINT DF_EscalationRules_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
+        UpdatedAtUtc   DATETIME2(7)      NULL,
+        CONSTRAINT FK_EscalationRules_Category FOREIGN KEY (CategoryId) REFERENCES dbo.Categories (Id),
+        CONSTRAINT FK_EscalationRules_AssignTo FOREIGN KEY (AssignToUserId) REFERENCES dbo.AspNetUsers (Id),
+        CONSTRAINT CK_EscalationRules_Name CHECK (LEN(LTRIM(RTRIM(Name))) > 0),
+        CONSTRAINT CK_EscalationRules_Trigger CHECK (TriggerType IN (1, 2)),
+        CONSTRAINT CK_EscalationRules_Target CHECK (SlaTarget IN (1, 2, 3)),
+        CONSTRAINT CK_EscalationRules_Priority CHECK (Priority IS NULL OR Priority BETWEEN 1 AND 4),
+        CONSTRAINT CK_EscalationRules_SetPriority CHECK (SetPriority IS NULL OR SetPriority BETWEEN 1 AND 4),
+        CONSTRAINT CK_EscalationRules_Action CHECK (AssignToUserId IS NOT NULL OR SetPriority IS NOT NULL)
+    );
+
+    CREATE INDEX IX_EscalationRules_Active ON dbo.EscalationRules (IsActive, TriggerType, SlaTarget);
+END
+GO
+
+IF OBJECT_ID(N'dbo.TicketEscalationLogs', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TicketEscalationLogs
+    (
+        Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_TicketEscalationLogs PRIMARY KEY,
+        TicketId     INT                NOT NULL,
+        RuleId       INT                NOT NULL,
+        TriggerType  TINYINT            NOT NULL,
+        SlaTarget    TINYINT            NOT NULL,
+        ActionSummary NVARCHAR(400)     NOT NULL,
+        CreatedAtUtc DATETIME2(7)       NOT NULL CONSTRAINT DF_TicketEscalationLogs_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT FK_TicketEscalationLogs_Ticket FOREIGN KEY (TicketId) REFERENCES dbo.Tickets (Id) ON DELETE CASCADE,
+        CONSTRAINT FK_TicketEscalationLogs_Rule FOREIGN KEY (RuleId) REFERENCES dbo.EscalationRules (Id) ON DELETE CASCADE
+    );
+
+    CREATE UNIQUE INDEX UX_TicketEscalationLogs_Dedupe ON dbo.TicketEscalationLogs (TicketId, RuleId, TriggerType, SlaTarget);
+    CREATE INDEX IX_TicketEscalationLogs_TicketId ON dbo.TicketEscalationLogs (TicketId, CreatedAtUtc DESC);
+END
+GO
+
+GO
+
+IF OBJECT_ID(N'dbo.TicketSatisfactions', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TicketSatisfactions
+    (
+        Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_TicketSatisfactions PRIMARY KEY,
+        TicketId     INT               NOT NULL,
+        RequesterId  NVARCHAR(450)     NOT NULL,
+        Rating       TINYINT           NOT NULL,
+        Comment      NVARCHAR(1000)    NULL,
+        CreatedAtUtc DATETIME2(7)      NOT NULL CONSTRAINT DF_TicketSatisfactions_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT FK_TicketSatisfactions_Ticket FOREIGN KEY (TicketId) REFERENCES dbo.Tickets (Id) ON DELETE CASCADE,
+        CONSTRAINT FK_TicketSatisfactions_Requester FOREIGN KEY (RequesterId) REFERENCES dbo.AspNetUsers (Id),
+        CONSTRAINT CK_TicketSatisfactions_Rating CHECK (Rating BETWEEN 1 AND 5)
+    );
+
+    CREATE UNIQUE INDEX UX_TicketSatisfactions_TicketId ON dbo.TicketSatisfactions (TicketId);
+    CREATE INDEX IX_TicketSatisfactions_RequesterId ON dbo.TicketSatisfactions (RequesterId, CreatedAtUtc DESC);
+END
+GO

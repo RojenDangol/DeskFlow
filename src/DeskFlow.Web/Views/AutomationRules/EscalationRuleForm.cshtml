@@ -1,0 +1,63 @@
+﻿@model DeskFlow.Web.Models.EscalationRuleEditViewModel
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Edit Escalation Rule" : "New Escalation Rule";
+    var setPriorities = ViewBag.SetPriorities as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Array.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage</p>
+        <h1 class="df-page-title">@(Model.Id.HasValue ? "Edit escalation rule" : "New escalation rule")</h1>
+        <p class="df-page-sub">Escalate matching open tickets when SLA is at risk or breached. Rules run with the SLA alert worker.</p>
+    </div>
+</div>
+
+<div class="df-card">
+    <div class="df-card-body">
+        <form method="post" asp-action="@(Model.Id.HasValue ? "EditEscalation" : "CreateEscalation")">
+            <input type="hidden" asp-for="Id" />
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 px-3 mb-3"></div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="Name" class="form-label">Rule name</label>
+                    <input asp-for="Name" class="form-control" />
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="TriggerType" class="form-label">Trigger</label>
+                    <select asp-for="TriggerType" asp-items="Model.TriggerTypes" class="form-select"></select>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="SlaTarget" class="form-label">SLA target</label>
+                    <select asp-for="SlaTarget" asp-items="Model.SlaTargets" class="form-select"></select>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="CategoryId" class="form-label">Category (optional)</label>
+                    <select asp-for="CategoryId" asp-items="Model.Categories" class="form-select"></select>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Priority" class="form-label">Match priority (optional)</label>
+                    <select asp-for="Priority" asp-items="Model.Priorities" class="form-select"></select>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <div class="form-check mb-2">
+                        <input asp-for="IsActive" class="form-check-input" />
+                        <label asp-for="IsActive" class="form-check-label">Active</label>
+                    </div>
+                </div>
+                <div class="col-12"><hr class="my-1" /><p class="text-muted mb-0">Action (choose one or both)</p></div>
+                <div class="col-md-6">
+                    <label asp-for="AssignToUserId" class="form-label">Assign to</label>
+                    <select asp-for="AssignToUserId" asp-items="Model.Assignees" class="form-select"></select>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="SetPriority" class="form-label">Set priority</label>
+                    <select asp-for="SetPriority" asp-items="setPriorities" class="form-select"></select>
+                </div>
+            </div>
+            <div class="df-form-actions mt-4">
+                <button type="submit" class="btn btn-primary">Save rule</button>
+                <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
