@@ -58,6 +58,8 @@ builder.Services.AddScoped<IEscalationRuleRepository, EscalationRuleRepository>(
 builder.Services.AddScoped<IEscalationRuleService, EscalationRuleService>();
 builder.Services.AddScoped<ITicketSatisfactionRepository, TicketSatisfactionRepository>();
 builder.Services.AddScoped<ITicketSatisfactionService, TicketSatisfactionService>();
+builder.Services.AddScoped<ITicketLinkRepository, TicketLinkRepository>();
+builder.Services.AddScoped<ITicketLinkService, TicketLinkService>();
 
 // Periodically writes SLA at-risk / breach notifications (idempotent; safe to run on every start).
 builder.Services.AddHostedService<SlaAlertWorker>();

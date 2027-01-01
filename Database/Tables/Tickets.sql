@@ -27,6 +27,8 @@ BEGIN
         ClosedAtUtc           DATETIME2(7)      NULL,
         CreatedAtUtc          DATETIME2(7)      NOT NULL CONSTRAINT DF_Tickets_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
         UpdatedAtUtc          DATETIME2(7)      NULL,
+        TotalPausedMinutes    INT               NOT NULL CONSTRAINT DF_Tickets_TotalPausedMinutes DEFAULT (0),
+        PendingStartedAtUtc   DATETIME2(7)      NULL,
         CONSTRAINT CK_Tickets_Status CHECK (Status BETWEEN 1 AND 6),
         CONSTRAINT CK_Tickets_Priority CHECK (Priority BETWEEN 1 AND 4),
         CONSTRAINT FK_Tickets_Categories FOREIGN KEY (CategoryId) REFERENCES dbo.Categories (Id),

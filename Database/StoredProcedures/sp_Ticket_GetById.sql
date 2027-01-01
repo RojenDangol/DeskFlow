@@ -1,5 +1,5 @@
--- Catalog copy of the object created by src/DeskFlow.Infrastructure/Database/Scripts/002_CreateStoredProcedures.sql.
--- Kept in sync with the aggregate script whenever this object is created or altered.
+-- Catalog copy of dbo.sp_Ticket_GetById
+-- Source of truth: src/DeskFlow.Infrastructure/Database/Scripts/015_AddSlaPauseOnHold.sql
 USE [DeskFlowDb];
 GO
 SET QUOTED_IDENTIFIER ON;
@@ -33,6 +33,8 @@ BEGIN
         t.ClosedAtUtc,
         t.CreatedAtUtc,
         t.UpdatedAtUtc,
+        t.TotalPausedMinutes,
+        t.PendingStartedAtUtc,
         CAST(CASE WHEN t.FirstRespondedAtUtc IS NULL AND t.ResolvedAtUtc IS NULL AND t.FirstResponseDueAtUtc < SYSUTCDATETIME() THEN 1 ELSE 0 END AS BIT) AS IsFirstResponseOverdue,
         CAST(CASE WHEN t.ResolutionDueAtUtc < SYSUTCDATETIME() AND t.ResolvedAtUtc IS NULL THEN 1 ELSE 0 END AS BIT) AS IsOverdue
     FROM dbo.Tickets t

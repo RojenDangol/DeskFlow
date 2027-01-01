@@ -26,6 +26,8 @@ public sealed class TicketDto
     public DateTime? ClosedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? UpdatedAtUtc { get; set; }
+    public int TotalPausedMinutes { get; set; }
+    public DateTime? PendingStartedAtUtc { get; set; }
     public bool IsFirstResponseOverdue { get; set; }
     public bool IsOverdue { get; set; }
 }
