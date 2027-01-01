@@ -1,4 +1,4 @@
-﻿@{
+@{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
     string NavClass(string controller) =>
         string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase)
@@ -10,7 +10,7 @@
     var isSignedIn = User.Identity?.IsAuthenticated == true;
     var isAdmin = User.IsInRole("Administrator");
     var isStaff = isAdmin || User.IsInRole("Agent");
-    var isManageActive = currentController == "Categories" || currentController == "SlaPolicies" || currentController == "BusinessHours" || currentController == "EmailSettings" || currentController == "UserProfiles";
+    var isManageActive = currentController == "Categories" || currentController == "SlaPolicies" || currentController == "BusinessHours" || currentController == "EmailSettings" || currentController == "UserProfiles" || currentController == "CannedResponses";
     var pageTitle = ViewData["Title"] as string;
     var documentTitle = string.IsNullOrWhiteSpace(pageTitle) ? "DeskFlow · Helpdesk & SLA" : $"{pageTitle} · DeskFlow";
 }
@@ -93,18 +93,23 @@
                                 </li>
                             }
                         }
-                        @if (isAdmin)
+                        @if (isStaff)
                         {
                             <li class="nav-item dropdown">
                                 <a class="nav-link df-nav-link dropdown-toggle @(isManageActive ? "is-active" : "")" href="#" id="adminMenu" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                     Manage
                                 </a>
                                 <ul class="dropdown-menu df-dropdown" aria-labelledby="adminMenu">
-                                    <li><a class="dropdown-item @(currentController == "Categories" ? "active" : "")" asp-controller="Categories" asp-action="Index">Categories</a></li>
-                                    <li><a class="dropdown-item @(currentController == "SlaPolicies" ? "active" : "")" asp-controller="SlaPolicies" asp-action="Index">SLA Policies</a></li>
-                                    <li><a class="dropdown-item @(currentController == "BusinessHours" ? "active" : "")" asp-controller="BusinessHours" asp-action="Index">Business hours</a></li>
-                                    <li><a class="dropdown-item @(currentController == "EmailSettings" ? "active" : "")" asp-controller="EmailSettings" asp-action="Index">Email settings</a></li>
-                                    <li><a class="dropdown-item @(currentController == "UserProfiles" ? "active" : "")" asp-controller="UserProfiles" asp-action="Index">Users</a></li>
+                                    <li><a class="dropdown-item @(currentController == "CannedResponses" ? "active" : "")" asp-controller="CannedResponses" asp-action="Index">Canned responses</a></li>
+                                    @if (isAdmin)
+                                    {
+                                        <li><hr class="dropdown-divider" /></li>
+                                        <li><a class="dropdown-item @(currentController == "Categories" ? "active" : "")" asp-controller="Categories" asp-action="Index">Categories</a></li>
+                                        <li><a class="dropdown-item @(currentController == "SlaPolicies" ? "active" : "")" asp-controller="SlaPolicies" asp-action="Index">SLA Policies</a></li>
+                                        <li><a class="dropdown-item @(currentController == "BusinessHours" ? "active" : "")" asp-controller="BusinessHours" asp-action="Index">Business hours</a></li>
+                                        <li><a class="dropdown-item @(currentController == "EmailSettings" ? "active" : "")" asp-controller="EmailSettings" asp-action="Index">Email settings</a></li>
+                                        <li><a class="dropdown-item @(currentController == "UserProfiles" ? "active" : "")" asp-controller="UserProfiles" asp-action="Index">Users</a></li>
+                                    }
                                 </ul>
                             </li>
                         }

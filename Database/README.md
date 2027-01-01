@@ -8,8 +8,9 @@ The runnable, in-order setup scripts remain in
 `src/DeskFlow.Infrastructure/Database/Scripts/` (`001_CreateTables.sql`,
 `002_CreateStoredProcedures.sql`, `003_SeedData.sql`, plus numbered upgrade
 migrations such as `004_AddTicketFirstResponse.sql`,
-`005_AddNotifications.sql`, `006_AddBusinessHours.sql` and
-`007_AddEmailSettingsAndPreferences.sql`). This folder mirrors
+`005_AddNotifications.sql`, `006_AddBusinessHours.sql`,
+`007_AddEmailSettingsAndPreferences.sql` and
+`008_AddTicketAuditLogs.sql`). This folder mirrors
 them one object per file.
 
 ## Layout
@@ -21,7 +22,7 @@ them one object per file.
 | `StoredProcedures/` | One file per stored procedure (`CREATE OR ALTER PROCEDURE`). The file always holds the latest definition. |
 | `Migrations/` | Migrations: EF Core Identity migrations (migration class, Designer, model snapshot and generated idempotent SQL) and mirrors of the numbered SQL upgrade scripts from `src/DeskFlow.Infrastructure/Database/Scripts/`. |
 
-## Tables (21)
+## Tables (23)
 
 ### Application tables (created by `001_CreateTables.sql` and numbered migrations)
 
@@ -39,7 +40,8 @@ them one object per file.
 | `dbo.BusinessHolidays` | `Tables/BusinessHolidays.sql` |
 | `dbo.EmailSettings` | `Tables/EmailSettings.sql` |
 | `dbo.EmailPreferences` | `Tables/EmailPreferences.sql` |
-| `dbo.EmailQueue` | `Tables/EmailQueue.sql` |
+| dbo.EmailQueue | Tables/EmailQueue.sql |
+| dbo.TicketAuditLogs | Tables/TicketAuditLogs.sql |
 
 ### Identity / EF tables (created by the `InitialIdentity` EF Core migration)
 
@@ -58,7 +60,7 @@ so every table in `DeskFlowDb` has a catalog file. They are not part of
 | `dbo.AspNetUserTokens` | `Tables/AspNetUserTokens.sql` |
 | `dbo.__EFMigrationsHistory` | `Tables/__EFMigrationsHistory.sql` |
 
-## Stored procedures (58)
+## Stored procedures (66)
 
 | Area | Procedures |
 |---|---|
@@ -72,7 +74,8 @@ so every table in `DeskFlowDb` has a catalog file. They are not part of
 | SlaDashboard | `sp_SlaDashboard_Get` |
 | Notification | `sp_Notification_GetForUser`, `sp_Notification_GetUnreadCount`, `sp_Notification_MarkRead`, `sp_Notification_MarkAllRead`, `sp_Notification_RunSlaAlerts` |
 | BusinessHours | `sp_BusinessHours_GetSettings`, `sp_BusinessHours_SaveSettings`, `sp_BusinessHours_GetWeek`, `sp_BusinessHours_SaveDay`, `sp_BusinessHours_GetTimeZones`, `sp_BusinessHours_GetHolidays`, `sp_BusinessHoliday_Create`, `sp_BusinessHoliday_Delete`, `sp_BusinessHours_AddMinutes`, `sp_BusinessHours_RecalculateOpenTickets`, `sp_BusinessHours_Seed` |
-| Email | `sp_EmailSettings_Get`, `sp_EmailSettings_Save`, `sp_EmailPreferences_Get`, `sp_EmailPreferences_Save`, `sp_EmailQueue_Enqueue`, `sp_EmailQueue_GetPending`, `sp_EmailQueue_MarkSent`, `sp_EmailQueue_MarkFailed` |
+| Email | sp_EmailSettings_Get, sp_EmailSettings_Save, sp_EmailPreferences_Get, sp_EmailPreferences_Save, sp_EmailQueue_Enqueue, sp_EmailQueue_GetPending, sp_EmailQueue_MarkSent, sp_EmailQueue_MarkFailed |
+| TicketAudit | sp_TicketAudit_Create, sp_TicketAudit_GetByTicket |
 
 > `sp_TicketComment_Create` also records `Tickets.FirstRespondedAtUtc` when an
 > Administrator or Agent posts the first public reply on a ticket (internal notes

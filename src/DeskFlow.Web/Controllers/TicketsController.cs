@@ -17,6 +17,8 @@ public sealed class TicketsController(
     ICategoryService categoryService,
     ITicketCommentService ticketCommentService,
     ITicketAttachmentService ticketAttachmentService,
+    ITicketAuditService ticketAuditService,
+    ICannedResponseService cannedResponseService,
     IEmailService emailService,
     UserManager<ApplicationUser> userManager,
     ILogger<TicketsController> logger) : Controller
@@ -54,7 +56,8 @@ public sealed class TicketsController(
             Ticket = ticket,
             CurrentUserId = userId,
             Comments = await ticketCommentService.GetByTicketAsync(id, IsStaff, cancellationToken),
-            Attachments = await ticketAttachmentService.GetByTicketAsync(id, cancellationToken)
+            Attachments = await ticketAttachmentService.GetByTicketAsync(id, cancellationToken),
+            AuditEvents = await ticketAuditService.GetByTicketAsync(id, IsStaff, cancellationToken)
         };
 
         if (IsStaff)
@@ -63,6 +66,7 @@ public sealed class TicketsController(
             model.Statuses = Enum.GetValues<TicketStatus>()
                 .Select(s => new SelectListItem(s.ToString(), ((int)s).ToString(), s == ticket.Status))
                 .ToList();
+            model.CannedResponses = await cannedResponseService.GetActiveAsync(cancellationToken);
         }
 
         return View(model);

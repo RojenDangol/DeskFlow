@@ -78,9 +78,20 @@ BEGIN
 
     SET @Id = CAST(SCOPE_IDENTITY() AS INT);
 
-    -- Let the service desk know a new ticket is waiting to be triaged.
     DECLARE @RequesterName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @RequesterId);
     DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+    DECLARE @CategoryName NVARCHAR(100) = (SELECT Name FROM dbo.Categories WHERE Id = @CategoryId);
+
+    INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+    VALUES (
+        @Id,
+        @RequesterId,
+        1,
+        N'Ticket created',
+        LEFT(N'Priority: ' + @PriorityLabel + CASE WHEN @CategoryName IS NOT NULL THEN N' | Category: ' + @CategoryName ELSE N'' END + N' | Subject: ' + @Subject, 1000),
+        @Now);
+
+    -- Let the service desk know a new ticket is waiting to be triaged.
 
     INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
     SELECT
@@ -100,3 +111,4 @@ BEGIN
       );
 END
 GO
+

@@ -590,9 +590,20 @@ BEGIN
 
     SET @Id = CAST(SCOPE_IDENTITY() AS INT);
 
-    -- Let the service desk know a new ticket is waiting to be triaged.
     DECLARE @RequesterName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @RequesterId);
     DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+    DECLARE @CategoryName NVARCHAR(100) = (SELECT Name FROM dbo.Categories WHERE Id = @CategoryId);
+
+    INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+    VALUES (
+        @Id,
+        @RequesterId,
+        1,
+        N'Ticket created',
+        LEFT(N'Priority: ' + @PriorityLabel + CASE WHEN @CategoryName IS NOT NULL THEN N' | Category: ' + @CategoryName ELSE N'' END + N' | Subject: ' + @Subject, 1000),
+        @Now);
+
+    -- Let the service desk know a new ticket is waiting to be triaged.
 
     INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
     SELECT
@@ -756,22 +767,41 @@ BEGIN
 
     DECLARE @Updated INT = @@ROWCOUNT;
 
-    -- Tell the new assignee when the ticket actually changed hands (never notify the person doing the assigning).
     IF @Updated > 0
        AND (@PreviousAssigneeId IS NULL OR @PreviousAssigneeId <> @AssigneeId)
-       AND (@ActorId IS NULL OR @ActorId <> @AssigneeId)
     BEGIN
-        DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+        DECLARE @AssigneeName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @AssigneeId);
+        DECLARE @PreviousAssigneeName NVARCHAR(256) = NULL;
+        IF @PreviousAssigneeId IS NOT NULL
+            SELECT @PreviousAssigneeName = ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @PreviousAssigneeId;
 
-        INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
-        VALUES
-        (
-            @AssigneeId,
+        INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+        VALUES (
             @Id,
+            @ActorId,
             2,
-            LEFT(N'Assigned to you: ' + @TicketNumber, 160),
-            LEFT(@Subject + N' ' + NCHAR(183) + N' ' + @PriorityLabel + N' priority', 400)
-        );
+            CASE WHEN @PreviousAssigneeId IS NULL THEN N'Ticket assigned' ELSE N'Ticket reassigned' END,
+            LEFT(
+                CASE WHEN @PreviousAssigneeName IS NULL THEN N'Assigned to ' + @AssigneeName
+                     ELSE N'Assigned to ' + @AssigneeName + N' (was ' + @PreviousAssigneeName + N')' END,
+                1000),
+            SYSUTCDATETIME());
+
+        -- Tell the new assignee when the ticket actually changed hands (never notify the person doing the assigning).
+        IF (@ActorId IS NULL OR @ActorId <> @AssigneeId)
+        BEGIN
+            DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            VALUES
+            (
+                @AssigneeId,
+                @Id,
+                2,
+                LEFT(N'Assigned to you: ' + @TicketNumber, 160),
+                LEFT(@Subject + N' ' + NCHAR(183) + N' ' + @PriorityLabel + N' priority', 400)
+            );
+        END
     END
 
     RETURN @Updated;
@@ -817,10 +847,7 @@ BEGIN
 
     DECLARE @Updated INT = @@ROWCOUNT;
 
-    -- Keep the requester informed when their ticket moves to a new status.
-    IF @Updated > 0
-       AND @PreviousStatus <> @Status
-       AND (@ActorId IS NULL OR @ActorId <> @RequesterId)
+    IF @Updated > 0 AND @PreviousStatus <> @Status
     BEGIN
         DECLARE @StatusLabel NVARCHAR(20) = CASE @Status
             WHEN 2 THEN N'Open'
@@ -829,23 +856,43 @@ BEGIN
             WHEN 5 THEN N'Resolved'
             WHEN 6 THEN N'Closed'
             ELSE N'New' END;
+        DECLARE @PreviousStatusLabel NVARCHAR(20) = CASE @PreviousStatus
+            WHEN 2 THEN N'Open'
+            WHEN 3 THEN N'In progress'
+            WHEN 4 THEN N'Pending'
+            WHEN 5 THEN N'Resolved'
+            WHEN 6 THEN N'Closed'
+            ELSE N'New' END;
 
-        DECLARE @ActorName NVARCHAR(256) = NULL;
-        IF @ActorId IS NOT NULL
-            SELECT @ActorName = ISNULL(p.FullName, u.Email)
-            FROM dbo.AspNetUsers u
-            LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
-            WHERE u.Id = @ActorId;
-
-        INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
-        VALUES
-        (
-            @RequesterId,
+        INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+        VALUES (
             @Id,
-            4,
-            LEFT(@TicketNumber + N' is now ' + @StatusLabel, 160),
-            LEFT(@Subject + CASE WHEN @ActorName IS NOT NULL THEN N' ' + NCHAR(183) + N' updated by ' + @ActorName ELSE N'' END, 400)
-        );
+            @ActorId,
+            3,
+            N'Status changed to ' + @StatusLabel,
+            N'From ' + @PreviousStatusLabel + N' to ' + @StatusLabel,
+            SYSUTCDATETIME());
+
+        -- Keep the requester informed when their ticket moves to a new status.
+        IF (@ActorId IS NULL OR @ActorId <> @RequesterId)
+        BEGIN
+            DECLARE @ActorName NVARCHAR(256) = NULL;
+            IF @ActorId IS NOT NULL
+                SELECT @ActorName = ISNULL(p.FullName, u.Email)
+                FROM dbo.AspNetUsers u
+                LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
+                WHERE u.Id = @ActorId;
+
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            VALUES
+            (
+                @RequesterId,
+                @Id,
+                4,
+                LEFT(@TicketNumber + N' is now ' + @StatusLabel, 160),
+                LEFT(@Subject + CASE WHEN @ActorName IS NOT NULL THEN N' ' + NCHAR(183) + N' updated by ' + @ActorName ELSE N'' END, 400)
+            );
+        END
     END
 
     RETURN @Updated;
@@ -953,6 +1000,18 @@ BEGIN
 
     SET @Id = CAST(SCOPE_IDENTITY() AS INT);
 
+    DECLARE @CleanBody NVARCHAR(MAX) = REPLACE(REPLACE(LTRIM(RTRIM(@Body)), CHAR(13), N' '), CHAR(10), N' ');
+    DECLARE @Snippet NVARCHAR(200) = LEFT(@CleanBody, 160) + CASE WHEN LEN(@CleanBody) > 160 THEN NCHAR(8230) ELSE N'' END;
+
+    INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+    VALUES (
+        @TicketId,
+        @AuthorId,
+        CASE WHEN @IsInternal = 1 THEN 5 ELSE 4 END,
+        CASE WHEN @IsInternal = 1 THEN N'Internal note added' ELSE N'Comment added' END,
+        LEFT(@Snippet, 1000),
+        @Now);
+
     -- The first public reply from staff records the ticket's first response time (used by SLA reporting).
     IF @IsInternal = 0 AND @AuthorIsStaff = 1
     BEGIN
@@ -970,8 +1029,6 @@ BEGIN
     WHERE Id = @TicketId;
 
     DECLARE @AuthorName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @AuthorId);
-    DECLARE @CleanBody NVARCHAR(MAX) = REPLACE(REPLACE(LTRIM(RTRIM(@Body)), CHAR(13), N' '), CHAR(10), N' ');
-    DECLARE @Snippet NVARCHAR(200) = LEFT(@CleanBody, 160) + CASE WHEN LEN(@CleanBody) > 160 THEN NCHAR(8230) ELSE N'' END;
     DECLARE @ReplyMessage NVARCHAR(400) = LEFT(@AuthorName + N': ' + @Snippet, 400);
 
     IF @IsInternal = 1
@@ -1992,3 +2049,208 @@ BEGIN
     WHERE NOT EXISTS (SELECT 1 FROM dbo.BusinessHours h WHERE h.DayOfWeek = v.DayOfWeek);
 END
 GO
+
+GO
+
+-- Ticket audit stored procedures
+CREATE OR ALTER PROCEDURE dbo.sp_TicketAudit_Create
+    @TicketId  INT,
+    @ActorId   NVARCHAR(450) = NULL,
+    @EventType TINYINT,
+    @Title     NVARCHAR(200),
+    @Details   NVARCHAR(1000) = NULL,
+    @Id        INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM dbo.Tickets WHERE Id = @TicketId)
+    BEGIN
+        RAISERROR(N'Ticket was not found.', 16, 1);
+        RETURN;
+    END
+
+    IF @ActorId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.AspNetUsers WHERE Id = @ActorId)
+    BEGIN
+        SET @ActorId = NULL;
+    END
+
+    INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details)
+    VALUES (@TicketId, @ActorId, @EventType, LEFT(LTRIM(RTRIM(@Title)), 200), NULLIF(LTRIM(RTRIM(@Details)), N''));
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TicketAudit_GetByTicket
+    @TicketId        INT,
+    @IncludeInternal BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        a.Id,
+        a.TicketId,
+        a.ActorId,
+        ISNULL(p.FullName, u.Email) AS ActorName,
+        u.Email AS ActorEmail,
+        a.EventType,
+        a.Title,
+        a.Details,
+        a.CreatedAtUtc
+    FROM dbo.TicketAuditLogs a
+    LEFT JOIN dbo.AspNetUsers u ON u.Id = a.ActorId
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = a.ActorId
+    WHERE a.TicketId = @TicketId
+      AND (@IncludeInternal = 1 OR a.EventType NOT IN (5, 7))
+    ORDER BY a.CreatedAtUtc DESC, a.Id DESC;
+END
+GO
+
+
+
+
+GO
+
+-- Canned response stored procedures
+CREATE OR ALTER PROCEDURE dbo.sp_CannedResponse_GetAll
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        r.Id,
+        r.Title,
+        r.Body,
+        r.IsActive,
+        r.CreatedById,
+        ISNULL(p.FullName, u.Email) AS CreatedByName,
+        r.CreatedAtUtc,
+        r.UpdatedAtUtc
+    FROM dbo.CannedResponses r
+    LEFT JOIN dbo.AspNetUsers u ON u.Id = r.CreatedById
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = r.CreatedById
+    ORDER BY r.IsActive DESC, r.Title, r.Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_CannedResponse_GetActive
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        r.Id,
+        r.Title,
+        r.Body,
+        r.IsActive,
+        r.CreatedById,
+        ISNULL(p.FullName, u.Email) AS CreatedByName,
+        r.CreatedAtUtc,
+        r.UpdatedAtUtc
+    FROM dbo.CannedResponses r
+    LEFT JOIN dbo.AspNetUsers u ON u.Id = r.CreatedById
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = r.CreatedById
+    WHERE r.IsActive = 1
+    ORDER BY r.Title, r.Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_CannedResponse_GetById
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        r.Id,
+        r.Title,
+        r.Body,
+        r.IsActive,
+        r.CreatedById,
+        ISNULL(p.FullName, u.Email) AS CreatedByName,
+        r.CreatedAtUtc,
+        r.UpdatedAtUtc
+    FROM dbo.CannedResponses r
+    LEFT JOIN dbo.AspNetUsers u ON u.Id = r.CreatedById
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = r.CreatedById
+    WHERE r.Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_CannedResponse_Create
+    @Title       NVARCHAR(120),
+    @Body        NVARCHAR(MAX),
+    @CreatedById NVARCHAR(450) = NULL,
+    @Id          INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF LEN(LTRIM(RTRIM(@Title))) = 0
+    BEGIN
+        RAISERROR(N'Title is required.', 16, 1);
+        RETURN;
+    END
+
+    IF LEN(LTRIM(RTRIM(@Body))) = 0
+    BEGIN
+        RAISERROR(N'Body is required.', 16, 1);
+        RETURN;
+    END
+
+    INSERT INTO dbo.CannedResponses (Title, Body, IsActive, CreatedById)
+    VALUES (LTRIM(RTRIM(@Title)), LTRIM(RTRIM(@Body)), 1, @CreatedById);
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_CannedResponse_Update
+    @Id       INT,
+    @Title    NVARCHAR(120),
+    @Body     NVARCHAR(MAX),
+    @IsActive BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF LEN(LTRIM(RTRIM(@Title))) = 0
+    BEGIN
+        RAISERROR(N'Title is required.', 16, 1);
+        RETURN 0;
+    END
+
+    IF LEN(LTRIM(RTRIM(@Body))) = 0
+    BEGIN
+        RAISERROR(N'Body is required.', 16, 1);
+        RETURN 0;
+    END
+
+    UPDATE dbo.CannedResponses
+    SET Title = LTRIM(RTRIM(@Title)),
+        Body = LTRIM(RTRIM(@Body)),
+        IsActive = @IsActive,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_CannedResponse_Deactivate
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE dbo.CannedResponses
+    SET IsActive = 0,
+        UpdatedAtUtc = SYSUTCDATETIME()
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+

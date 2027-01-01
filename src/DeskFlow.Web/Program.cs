@@ -44,6 +44,10 @@ builder.Services.AddScoped<IBusinessHoursRepository, BusinessHoursRepository>();
 builder.Services.AddScoped<IBusinessHoursService, BusinessHoursService>();
 builder.Services.AddScoped<IEmailRepository, EmailRepository>();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddScoped<ITicketAuditRepository, TicketAuditRepository>();
+builder.Services.AddScoped<ITicketAuditService, TicketAuditService>();
+builder.Services.AddScoped<ICannedResponseRepository, CannedResponseRepository>();
+builder.Services.AddScoped<ICannedResponseService, CannedResponseService>();
 
 // Periodically writes SLA at-risk / breach notifications (idempotent; safe to run on every start).
 builder.Services.AddHostedService<SlaAlertWorker>();

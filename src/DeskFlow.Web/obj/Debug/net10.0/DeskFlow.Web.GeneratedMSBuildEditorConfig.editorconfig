@@ -39,6 +39,18 @@ build_metadata.AdditionalFiles.CssScope =
 build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQnVzaW5lc3NIb3Vyc1xJbmRleC5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/CannedResponses/Create.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQ2FubmVkUmVzcG9uc2VzXENyZWF0ZS5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/CannedResponses/Edit.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQ2FubmVkUmVzcG9uc2VzXEVkaXQuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/CannedResponses/Index.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQ2FubmVkUmVzcG9uc2VzXEluZGV4LmNzaHRtbA==
+build_metadata.AdditionalFiles.CssScope = 
+
 [C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/Categories/Create.cshtml]
 build_metadata.AdditionalFiles.TargetPath = Vmlld3NcQ2F0ZWdvcmllc1xDcmVhdGUuY3NodG1s
 build_metadata.AdditionalFiles.CssScope = 
@@ -125,6 +137,10 @@ build_metadata.AdditionalFiles.CssScope =
 
 [C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/Tickets/_Attachments.cshtml]
 build_metadata.AdditionalFiles.TargetPath = Vmlld3NcVGlja2V0c1xfQXR0YWNobWVudHMuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/Tickets/_AuditTimeline.cshtml]
+build_metadata.AdditionalFiles.TargetPath = Vmlld3NcVGlja2V0c1xfQXVkaXRUaW1lbGluZS5jc2h0bWw=
 build_metadata.AdditionalFiles.CssScope = 
 
 [C:/Users/rojen.dangol/Documents/Default Project/src/DeskFlow.Web/Views/Tickets/_Comments.cshtml]

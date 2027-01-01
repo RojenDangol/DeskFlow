@@ -1,9 +1,10 @@
-@model DeskFlow.Web.Models.TicketDetailsViewModel
+﻿@model DeskFlow.Web.Models.TicketDetailsViewModel
 
 @{
     var ticket = Model.Ticket;
     var isStaff = User.IsInRole("Administrator") || User.IsInRole("Agent");
     var isAdmin = User.IsInRole("Administrator");
+    var agentName = User.Identity?.Name ?? "";
 }
 
 <div class="df-card mb-4" id="conversation">
@@ -58,9 +59,27 @@
             <form asp-controller="TicketComments" asp-action="Create" method="post">
                 <input type="hidden" name="TicketId" value="@ticket.Id" />
 
+                @if (isStaff && Model.CannedResponses.Count > 0)
+                {
+                    <div class="mb-3">
+                        <label for="cannedResponseSelect" class="form-label">Canned response</label>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <select id="cannedResponseSelect" class="form-select">
+                                <option value="">-- Choose a template --</option>
+                                @foreach (var cr in Model.CannedResponses)
+                                {
+                                    <option value="@cr.Id" data-body="@cr.Body">@cr.Title</option>
+                                }
+                            </select>
+                            <button type="button" id="insertCannedResponse" class="btn btn-outline-primary df-btn-fit">Insert</button>
+                        </div>
+                        <div class="form-text">Placeholders like {{RequesterName}} and {{TicketNumber}} are filled in when inserted.</div>
+                    </div>
+                }
+
                 <div class="mb-2">
                     <label for="commentBody" class="form-label">Add a reply</label>
-                    <textarea id="commentBody" name="Body" class="form-control" rows="3" maxlength="10000" required
+                    <textarea id="commentBody" name="Body" class="form-control" rows="4" maxlength="10000" required
                               placeholder="Write a reply..."></textarea>
                     @if (isStaff && ticket.FirstRespondedAtUtc is null)
                     {
@@ -86,3 +105,34 @@
         </div>
     </div>
 </div>
+
+@if (isStaff && Model.CannedResponses.Count > 0)
+{
+    <script>
+        (() => {
+            const select = document.getElementById('cannedResponseSelect');
+            const insertBtn = document.getElementById('insertCannedResponse');
+            const body = document.getElementById('commentBody');
+            if (!select || !insertBtn || !body) return;
+
+            const values = {
+                '{{RequesterName}}': @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ticket.RequesterName ?? "there")),
+                '{{TicketNumber}}': @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ticket.TicketNumber ?? "")),
+                '{{TicketSubject}}': @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ticket.Subject ?? "")),
+                '{{AgentName}}': @Html.Raw(System.Text.Json.JsonSerializer.Serialize(agentName))
+            };
+
+            insertBtn.addEventListener('click', () => {
+                const option = select.options[select.selectedIndex];
+                if (!option || !option.dataset.body) return;
+                let text = option.dataset.body;
+                for (const [key, value] of Object.entries(values)) {
+                    text = text.split(key).join(value);
+                }
+                const existing = body.value.trim();
+                body.value = existing ? (existing + "\n\n" + text) : text;
+                body.focus();
+            });
+        })();
+    </script>
+}

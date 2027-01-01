@@ -45,10 +45,7 @@ BEGIN
 
     DECLARE @Updated INT = @@ROWCOUNT;
 
-    -- Keep the requester informed when their ticket moves to a new status.
-    IF @Updated > 0
-       AND @PreviousStatus <> @Status
-       AND (@ActorId IS NULL OR @ActorId <> @RequesterId)
+    IF @Updated > 0 AND @PreviousStatus <> @Status
     BEGIN
         DECLARE @StatusLabel NVARCHAR(20) = CASE @Status
             WHEN 2 THEN N'Open'
@@ -57,25 +54,46 @@ BEGIN
             WHEN 5 THEN N'Resolved'
             WHEN 6 THEN N'Closed'
             ELSE N'New' END;
+        DECLARE @PreviousStatusLabel NVARCHAR(20) = CASE @PreviousStatus
+            WHEN 2 THEN N'Open'
+            WHEN 3 THEN N'In progress'
+            WHEN 4 THEN N'Pending'
+            WHEN 5 THEN N'Resolved'
+            WHEN 6 THEN N'Closed'
+            ELSE N'New' END;
 
-        DECLARE @ActorName NVARCHAR(256) = NULL;
-        IF @ActorId IS NOT NULL
-            SELECT @ActorName = ISNULL(p.FullName, u.Email)
-            FROM dbo.AspNetUsers u
-            LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
-            WHERE u.Id = @ActorId;
-
-        INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
-        VALUES
-        (
-            @RequesterId,
+        INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+        VALUES (
             @Id,
-            4,
-            LEFT(@TicketNumber + N' is now ' + @StatusLabel, 160),
-            LEFT(@Subject + CASE WHEN @ActorName IS NOT NULL THEN N' ' + NCHAR(183) + N' updated by ' + @ActorName ELSE N'' END, 400)
-        );
+            @ActorId,
+            3,
+            N'Status changed to ' + @StatusLabel,
+            N'From ' + @PreviousStatusLabel + N' to ' + @StatusLabel,
+            SYSUTCDATETIME());
+
+        -- Keep the requester informed when their ticket moves to a new status.
+        IF (@ActorId IS NULL OR @ActorId <> @RequesterId)
+        BEGIN
+            DECLARE @ActorName NVARCHAR(256) = NULL;
+            IF @ActorId IS NOT NULL
+                SELECT @ActorName = ISNULL(p.FullName, u.Email)
+                FROM dbo.AspNetUsers u
+                LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id
+                WHERE u.Id = @ActorId;
+
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            VALUES
+            (
+                @RequesterId,
+                @Id,
+                4,
+                LEFT(@TicketNumber + N' is now ' + @StatusLabel, 160),
+                LEFT(@Subject + CASE WHEN @ActorName IS NOT NULL THEN N' ' + NCHAR(183) + N' updated by ' + @ActorName ELSE N'' END, 400)
+            );
+        END
     END
 
     RETURN @Updated;
 END
 GO
+

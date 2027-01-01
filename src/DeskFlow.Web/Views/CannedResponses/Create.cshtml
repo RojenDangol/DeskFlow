@@ -1,0 +1,53 @@
+﻿@model DeskFlow.Web.Models.CannedResponseViewModel
+
+@{
+    ViewData["Title"] = "New Canned Response";
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Manage</p>
+        <h1 class="df-page-title">New canned response</h1>
+        <p class="df-page-sub">Create a reusable reply. You can use placeholders like <code>{{RequesterName}}</code>, <code>{{TicketNumber}}</code>, <code>{{AgentName}}</code>.</p>
+    </div>
+</div>
+
+<div class="df-edit-grid">
+    <div class="df-card">
+        <div class="df-card-body">
+            <form asp-action="Create" method="post" novalidate>
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 px-3 mb-3" role="alert"></div>
+                <div class="mb-3">
+                    <label asp-for="Title" class="form-label"></label>
+                    <input asp-for="Title" class="form-control" placeholder="e.g. Ask for more details" />
+                    <span asp-validation-for="Title" class="text-danger"></span>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Body" class="form-label"></label>
+                    <textarea asp-for="Body" class="form-control" rows="8" placeholder="Hi {{RequesterName}},&#10;&#10;Thanks for reaching out about {{TicketNumber}}..."></textarea>
+                    <span asp-validation-for="Body" class="text-danger"></span>
+                </div>
+                <div class="df-form-actions">
+                    <button type="submit" class="btn btn-primary">Create template</button>
+                    <a asp-action="Index" class="btn btn-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+    <aside class="df-card df-side-card">
+        <div class="df-card-head"><h2 class="df-card-title">Placeholders</h2></div>
+        <div class="df-card-body">
+            <p class="df-side-note mb-2">These are replaced when a template is inserted into a ticket reply:</p>
+            <ul class="mb-0 ps-3 df-side-note">
+                <li><code>{{RequesterName}}</code></li>
+                <li><code>{{TicketNumber}}</code></li>
+                <li><code>{{TicketSubject}}</code></li>
+                <li><code>{{AgentName}}</code></li>
+            </ul>
+        </div>
+    </aside>
+</div>
+
+@section Scripts {
+    @{ await Html.RenderPartialAsync("_ValidationScriptsPartial"); }
+}

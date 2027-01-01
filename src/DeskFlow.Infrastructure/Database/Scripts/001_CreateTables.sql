@@ -224,3 +224,42 @@ BEGIN
     CREATE UNIQUE INDEX UX_BusinessHolidays_HolidayDate ON dbo.BusinessHolidays (HolidayDate);
 END
 GO
+IF OBJECT_ID(N'dbo.TicketAuditLogs', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.TicketAuditLogs
+    (
+        Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_TicketAuditLogs PRIMARY KEY,
+        TicketId     INT                NOT NULL,
+        ActorId      NVARCHAR(450)      NULL,
+        EventType    TINYINT            NOT NULL,
+        Title        NVARCHAR(200)      NOT NULL,
+        Details      NVARCHAR(1000)     NULL,
+        CreatedAtUtc DATETIME2(7)       NOT NULL CONSTRAINT DF_TicketAuditLogs_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT FK_TicketAuditLogs_Tickets FOREIGN KEY (TicketId) REFERENCES dbo.Tickets (Id) ON DELETE CASCADE,
+        CONSTRAINT FK_TicketAuditLogs_Actor FOREIGN KEY (ActorId) REFERENCES dbo.AspNetUsers (Id),
+        CONSTRAINT CK_TicketAuditLogs_EventType CHECK (EventType BETWEEN 1 AND 10)
+    );
+
+    CREATE INDEX IX_TicketAuditLogs_TicketId_CreatedAtUtc ON dbo.TicketAuditLogs (TicketId, CreatedAtUtc DESC, Id DESC);
+    CREATE INDEX IX_TicketAuditLogs_ActorId ON dbo.TicketAuditLogs (ActorId);
+END
+GO
+IF OBJECT_ID(N'dbo.CannedResponses', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.CannedResponses
+    (
+        Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_CannedResponses PRIMARY KEY,
+        Title        NVARCHAR(120)     NOT NULL,
+        Body         NVARCHAR(MAX)     NOT NULL,
+        IsActive     BIT               NOT NULL CONSTRAINT DF_CannedResponses_IsActive DEFAULT (1),
+        CreatedById  NVARCHAR(450)     NULL,
+        CreatedAtUtc DATETIME2(7)      NOT NULL CONSTRAINT DF_CannedResponses_CreatedAtUtc DEFAULT (SYSUTCDATETIME()),
+        UpdatedAtUtc DATETIME2(7)      NULL,
+        CONSTRAINT FK_CannedResponses_CreatedBy FOREIGN KEY (CreatedById) REFERENCES dbo.AspNetUsers (Id),
+        CONSTRAINT CK_CannedResponses_Title CHECK (LEN(LTRIM(RTRIM(Title))) > 0),
+        CONSTRAINT CK_CannedResponses_Body CHECK (LEN(LTRIM(RTRIM(Body))) > 0)
+    );
+
+    CREATE INDEX IX_CannedResponses_IsActive_Title ON dbo.CannedResponses (IsActive, Title);
+END
+GO

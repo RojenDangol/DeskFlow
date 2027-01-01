@@ -50,24 +50,44 @@ BEGIN
 
     DECLARE @Updated INT = @@ROWCOUNT;
 
-    -- Tell the new assignee when the ticket actually changed hands (never notify the person doing the assigning).
     IF @Updated > 0
        AND (@PreviousAssigneeId IS NULL OR @PreviousAssigneeId <> @AssigneeId)
-       AND (@ActorId IS NULL OR @ActorId <> @AssigneeId)
     BEGIN
-        DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+        DECLARE @AssigneeName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @AssigneeId);
+        DECLARE @PreviousAssigneeName NVARCHAR(256) = NULL;
+        IF @PreviousAssigneeId IS NOT NULL
+            SELECT @PreviousAssigneeName = ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @PreviousAssigneeId;
 
-        INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
-        VALUES
-        (
-            @AssigneeId,
+        INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+        VALUES (
             @Id,
+            @ActorId,
             2,
-            LEFT(N'Assigned to you: ' + @TicketNumber, 160),
-            LEFT(@Subject + N' ' + NCHAR(183) + N' ' + @PriorityLabel + N' priority', 400)
-        );
+            CASE WHEN @PreviousAssigneeId IS NULL THEN N'Ticket assigned' ELSE N'Ticket reassigned' END,
+            LEFT(
+                CASE WHEN @PreviousAssigneeName IS NULL THEN N'Assigned to ' + @AssigneeName
+                     ELSE N'Assigned to ' + @AssigneeName + N' (was ' + @PreviousAssigneeName + N')' END,
+                1000),
+            SYSUTCDATETIME());
+
+        -- Tell the new assignee when the ticket actually changed hands (never notify the person doing the assigning).
+        IF (@ActorId IS NULL OR @ActorId <> @AssigneeId)
+        BEGIN
+            DECLARE @PriorityLabel NVARCHAR(20) = CASE @Priority WHEN 4 THEN N'Critical' WHEN 3 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END;
+
+            INSERT INTO dbo.Notifications (UserId, TicketId, Type, Title, Message)
+            VALUES
+            (
+                @AssigneeId,
+                @Id,
+                2,
+                LEFT(N'Assigned to you: ' + @TicketNumber, 160),
+                LEFT(@Subject + N' ' + NCHAR(183) + N' ' + @PriorityLabel + N' priority', 400)
+            );
+        END
     END
 
     RETURN @Updated;
 END
 GO
+

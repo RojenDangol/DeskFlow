@@ -1,5 +1,7 @@
+using DeskFlow.Application.DTOs;
 using DeskFlow.Application.Interfaces;
 using DeskFlow.Application.Services;
+using DeskFlow.Domain.Enums;
 using DeskFlow.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -12,6 +14,7 @@ public sealed class TicketAttachmentsController(
     ITicketAttachmentService attachmentService,
     IAttachmentStorage attachmentStorage,
     ITicketService ticketService,
+    ITicketAuditService auditService,
     UserManager<ApplicationUser> userManager) : Controller
 {
     private bool IsStaff => User.IsInRole("Administrator") || User.IsInRole("Agent");
@@ -42,13 +45,21 @@ public sealed class TicketAttachmentsController(
         try
         {
             await using var stream = file.OpenReadStream();
-            await attachmentService.UploadAsync(
+            var attachmentId = await attachmentService.UploadAsync(
                 id,
                 userId,
                 file.FileName,
                 file.ContentType,
                 file.Length,
                 stream,
+                cancellationToken);
+
+            await auditService.LogAsync(new CreateTicketAuditEventRequest(
+                id,
+                userId,
+                TicketAuditEventType.AttachmentAdded,
+                "Attachment uploaded",
+                Path.GetFileName(file.FileName ?? string.Empty).Trim()),
                 cancellationToken);
 
             TempData["Success"] = "Attachment uploaded.";
@@ -114,6 +125,14 @@ public sealed class TicketAttachmentsController(
         var deleted = await attachmentService.DeleteAsync(id, cancellationToken);
         if (!deleted)
             return NotFound();
+
+        await auditService.LogAsync(new CreateTicketAuditEventRequest(
+            attachment.TicketId,
+            userId,
+            TicketAuditEventType.AttachmentDeleted,
+            "Attachment deleted",
+            attachment.FileName),
+            cancellationToken);
 
         TempData["Success"] = "Attachment deleted.";
         return RedirectToAction("Details", "Tickets", new { id = attachment.TicketId });

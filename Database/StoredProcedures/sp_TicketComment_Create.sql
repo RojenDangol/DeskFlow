@@ -56,6 +56,18 @@ BEGIN
 
     SET @Id = CAST(SCOPE_IDENTITY() AS INT);
 
+    DECLARE @CleanBody NVARCHAR(MAX) = REPLACE(REPLACE(LTRIM(RTRIM(@Body)), CHAR(13), N' '), CHAR(10), N' ');
+    DECLARE @Snippet NVARCHAR(200) = LEFT(@CleanBody, 160) + CASE WHEN LEN(@CleanBody) > 160 THEN NCHAR(8230) ELSE N'' END;
+
+    INSERT INTO dbo.TicketAuditLogs (TicketId, ActorId, EventType, Title, Details, CreatedAtUtc)
+    VALUES (
+        @TicketId,
+        @AuthorId,
+        CASE WHEN @IsInternal = 1 THEN 5 ELSE 4 END,
+        CASE WHEN @IsInternal = 1 THEN N'Internal note added' ELSE N'Comment added' END,
+        LEFT(@Snippet, 1000),
+        @Now);
+
     -- The first public reply from staff records the ticket's first response time (used by SLA reporting).
     IF @IsInternal = 0 AND @AuthorIsStaff = 1
     BEGIN
@@ -73,8 +85,6 @@ BEGIN
     WHERE Id = @TicketId;
 
     DECLARE @AuthorName NVARCHAR(256) = (SELECT ISNULL(p.FullName, u.Email) FROM dbo.AspNetUsers u LEFT JOIN dbo.UserProfiles p ON p.UserId = u.Id WHERE u.Id = @AuthorId);
-    DECLARE @CleanBody NVARCHAR(MAX) = REPLACE(REPLACE(LTRIM(RTRIM(@Body)), CHAR(13), N' '), CHAR(10), N' ');
-    DECLARE @Snippet NVARCHAR(200) = LEFT(@CleanBody, 160) + CASE WHEN LEN(@CleanBody) > 160 THEN NCHAR(8230) ELSE N'' END;
     DECLARE @ReplyMessage NVARCHAR(400) = LEFT(@AuthorName + N': ' + @Snippet, 400);
 
     IF @IsInternal = 1

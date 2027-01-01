@@ -304,4 +304,3 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\DeskFlow.Web.sourcelink.json
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\compressed\j1v9kew06h-{0}-oz3cruux8t-oz3cruux8t.gz
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\compressed\029b01t55h-{0}-chc2rq03c2-chc2rq03c2.gz
-C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt

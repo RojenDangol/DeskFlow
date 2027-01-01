@@ -1,6 +1,7 @@
 using System.Net;
 using DeskFlow.Application.DTOs;
 using DeskFlow.Application.Interfaces;
+using DeskFlow.Domain.Enums;
 using DeskFlow.Infrastructure.Data;
 using DeskFlow.Web.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -14,6 +15,7 @@ public sealed class TicketCommentsController(
     ITicketCommentService commentService,
     ITicketService ticketService,
     IEmailService emailService,
+    ITicketAuditService auditService,
     UserManager<ApplicationUser> userManager,
     ILogger<TicketCommentsController> logger) : Controller
 {
@@ -84,6 +86,14 @@ public sealed class TicketCommentsController(
             var deleted = await commentService.DeleteAsync(id, userId, IsAdmin, cancellationToken);
             if (deleted)
             {
+                await auditService.LogAsync(new CreateTicketAuditEventRequest(
+                    comment.TicketId,
+                    userId,
+                    comment.IsInternal ? TicketAuditEventType.InternalNoteDeleted : TicketAuditEventType.CommentDeleted,
+                    comment.IsInternal ? "Internal note deleted" : "Comment deleted",
+                    null),
+                    cancellationToken);
+
                 TempData["Success"] = "Comment deleted.";
             }
             else
