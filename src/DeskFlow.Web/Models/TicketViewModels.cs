@@ -28,6 +28,7 @@ public sealed class TicketDetailsViewModel
     public IReadOnlyList<TicketAttachmentDto> Attachments { get; set; } = Array.Empty<TicketAttachmentDto>();
     public IReadOnlyList<TicketAuditEventDto> AuditEvents { get; set; } = Array.Empty<TicketAuditEventDto>();
     public IReadOnlyList<CannedResponseDto> CannedResponses { get; set; } = Array.Empty<CannedResponseDto>();
+    public IReadOnlyList<TicketLinkDto> TicketLinks { get; set; } = Array.Empty<TicketLinkDto>();
     public TicketSatisfactionDto? Satisfaction { get; set; }
     public SubmitSatisfactionViewModel SatisfactionInput { get; set; } = new();
     public string? CurrentUserId { get; set; }

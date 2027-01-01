@@ -449,7 +449,6 @@ C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\staticwebassets.development.json
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\staticwebassets.build.endpoints.json
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\swae.build.ex.cache
-C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\staticwebassets.upToDateCheck.txt
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\DeskFlow.60A86A63.Up2Date
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\DeskFlow.Web.dll
 C:\Users\rojen.dangol\Documents\Default Project\src\DeskFlow.Web\obj\Debug\net10.0\refint\DeskFlow.Web.dll

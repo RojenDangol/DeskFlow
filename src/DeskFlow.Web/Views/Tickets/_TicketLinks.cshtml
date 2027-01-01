@@ -1,0 +1,84 @@
+﻿@model DeskFlow.Web.Models.TicketDetailsViewModel
+@using DeskFlow.Domain.Enums
+@{
+    var ticket = Model.Ticket;
+    var isStaff = User.IsInRole("Administrator") || User.IsInRole("Agent");
+}
+
+<div class="df-card mb-4">
+    <div class="df-card-head">
+        <h2 class="df-card-title">Linked tickets</h2>
+        <span class="df-card-sub">@Model.TicketLinks.Count</span>
+    </div>
+    <div class="df-card-body">
+        @if (Model.TicketLinks.Count == 0)
+        {
+            <p class="text-muted mb-3">No linked tickets.</p>
+        }
+        else
+        {
+            <div class="table-responsive mb-3">
+                <table class="table table-hover align-middle df-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Subject</th>
+                            <th>Relation</th>
+                            <th>Status</th>
+                            <th>Priority</th>
+                            @if (isStaff)
+                            {
+                                <th class="text-end">Actions</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in Model.TicketLinks)
+                        {
+                            var linkTypeName = l.LinkType == 2 ? "Duplicate" : "Related";
+                            var badgeClass = l.LinkType == 2 ? "bg-dark" : "bg-secondary";
+                            <tr>
+                                <td class="fw-semibold">
+                                    <a asp-action="Details" asp-route-id="@l.LinkedTicketId">@l.LinkedTicketNumber</a>
+                                </td>
+                                <td>@l.LinkedSubject</td>
+                                <td><span class="badge @badgeClass">@linkTypeName</span></td>
+                                <td><span class="badge @TicketDisplay.StatusBadge(l.LinkedStatus)">@l.LinkedStatus</span></td>
+                                <td><span class="badge @TicketDisplay.PriorityBadge(l.LinkedPriority)">@l.LinkedPriority</span></td>
+                                @if (isStaff)
+                                {
+                                    <td class="text-end">
+                                        <form asp-action="DeleteLink" asp-route-id="@ticket.Id" method="post" class="d-inline" onsubmit="return confirm('Remove this link?');">
+                                            <input type="hidden" name="linkId" value="@l.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Unlink</button>
+                                        </form>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (isStaff)
+        {
+            <form asp-action="CreateLink" asp-route-id="@ticket.Id" method="post" class="row g-2 align-items-end border-top pt-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="targetTicketId">Target Ticket ID</label>
+                    <input type="number" id="targetTicketId" name="targetTicketId" class="form-control" placeholder="e.g. 45" required min="1" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="linkType">Relation type</label>
+                    <select id="linkType" name="linkType" class="form-select">
+                        <option value="1">Related</option>
+                        <option value="2">Duplicate</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-outline-primary w-100">Link ticket</button>
+                </div>
+            </form>
+        }
+    </div>
+</div>

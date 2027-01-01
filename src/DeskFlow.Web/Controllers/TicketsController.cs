@@ -21,6 +21,7 @@ public sealed class TicketsController(
     ICannedResponseService cannedResponseService,
     IAssignmentRuleService assignmentRuleService,
     ITicketSatisfactionService ticketSatisfactionService,
+    ITicketLinkService ticketLinkService,
     IEmailService emailService,
     UserManager<ApplicationUser> userManager,
     ILogger<TicketsController> logger) : Controller
@@ -60,6 +61,7 @@ public sealed class TicketsController(
             Comments = await ticketCommentService.GetByTicketAsync(id, IsStaff, cancellationToken),
             Attachments = await ticketAttachmentService.GetByTicketAsync(id, cancellationToken),
             AuditEvents = await ticketAuditService.GetByTicketAsync(id, IsStaff, cancellationToken),
+            TicketLinks = await ticketLinkService.GetByTicketAsync(id, cancellationToken),
             Satisfaction = await ticketSatisfactionService.GetByTicketAsync(id, cancellationToken),
             SatisfactionInput = new SubmitSatisfactionViewModel { TicketId = id }
         };
@@ -209,6 +211,42 @@ public sealed class TicketsController(
             TempData["Error"] = ex.Message;
         }
 
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrator,Agent")]
+    public async Task<IActionResult> CreateLink(int id, int targetTicketId, byte linkType, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var userId = userManager.GetUserId(User);
+            await ticketLinkService.CreateAsync(new CreateTicketLinkRequest(id, targetTicketId, linkType, userId), cancellationToken);
+            TempData["Success"] = "Ticket linked successfully.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            TempData["Error"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Administrator,Agent")]
+    public async Task<IActionResult> DeleteLink(int id, int linkId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var userId = userManager.GetUserId(User);
+            await ticketLinkService.DeleteAsync(linkId, userId, cancellationToken);
+            TempData["Success"] = "Ticket link removed.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            TempData["Error"] = ex.Message;
+        }
         return RedirectToAction(nameof(Details), new { id });
     }
 
