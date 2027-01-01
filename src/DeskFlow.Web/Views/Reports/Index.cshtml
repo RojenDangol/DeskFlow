@@ -1,0 +1,139 @@
+﻿@model DeskFlow.Web.Models.ReportsIndexViewModel
+@using DeskFlow.Domain.Enums
+
+@{
+    ViewData["Title"] = "Reports";
+    string SlaBadge(bool met, bool breached)
+    {
+        if (met) return "bg-success";
+        if (breached) return "bg-danger";
+        return "bg-secondary";
+    }
+    string SlaText(bool met, bool breached)
+    {
+        if (met) return "Met";
+        if (breached) return "Breached";
+        return "Pending";
+    }
+}
+
+<div class="df-page-head">
+    <div>
+        <p class="df-eyebrow">Insights</p>
+        <h1 class="df-page-title">Reports</h1>
+        <p class="df-page-sub">Filter tickets and export the result as CSV.</p>
+    </div>
+    <div class="df-page-actions">
+        <a class="btn btn-outline-primary"
+           asp-action="Export"
+           asp-route-from="@Model.From?.ToString("yyyy-MM-dd")"
+           asp-route-to="@Model.To?.ToString("yyyy-MM-dd")"
+           asp-route-status="@Model.Status"
+           asp-route-priority="@Model.Priority"
+           asp-route-categoryId="@Model.CategoryId"
+           asp-route-assigneeId="@Model.AssigneeId"
+           asp-route-search="@Model.Search">Export CSV</a>
+    </div>
+</div>
+
+<div class="df-card mb-4">
+    <div class="df-card-body">
+        <form method="get" asp-action="Index" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label" for="from">From</label>
+                <input id="from" name="From" type="date" class="form-control" value="@Model.From?.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="to">To</label>
+                <input id="to" name="To" type="date" class="form-control" value="@Model.To?.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="status">Status</label>
+                <select id="status" name="Status" asp-items="Model.Statuses" class="form-select"></select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="priority">Priority</label>
+                <select id="priority" name="Priority" asp-items="Model.Priorities" class="form-select"></select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="categoryId">Category</label>
+                <select id="categoryId" name="CategoryId" asp-items="Model.Categories" class="form-select"></select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="assigneeId">Assignee</label>
+                <select id="assigneeId" name="AssigneeId" asp-items="Model.Assignees" class="form-select"></select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="search">Search</label>
+                <input id="search" name="Search" value="@Model.Search" class="form-control" placeholder="Ticket #, subject, requester" />
+            </div>
+            <div class="col-md-6 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Apply filters</button>
+                <a class="btn btn-outline-secondary" asp-action="Index">Clear</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Tickets</div><div class="fs-4 fw-semibold">@Model.Total</div></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Open</div><div class="fs-4 fw-semibold">@Model.Open</div></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Response breached</div><div class="fs-4 fw-semibold text-danger">@Model.FirstResponseBreached</div></div></div></div>
+    <div class="col-sm-6 col-xl-3"><div class="df-card"><div class="df-card-body"><div class="text-muted small">Resolution breached</div><div class="fs-4 fw-semibold text-danger">@Model.ResolutionBreached</div></div></div></div>
+</div>
+
+<div class="df-card">
+    <div class="df-card-head">
+        <h2 class="df-card-title">Tickets</h2>
+        <span class="df-count">@Model.Total rows</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle df-table mb-0">
+            <thead>
+                <tr>
+                    <th>Ticket</th>
+                    <th>Status</th>
+                    <th>Priority</th>
+                    <th>Category</th>
+                    <th>Assignee</th>
+                    <th>Created (UTC)</th>
+                    <th>First response</th>
+                    <th>Resolution</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.Rows.Count == 0)
+            {
+                <tr>
+                    <td colspan="8" class="df-empty">
+                        <p class="df-empty-title">No tickets match these filters</p>
+                        <p class="df-empty-text">Try widening the date range or clearing filters.</p>
+                    </td>
+                </tr>
+            }
+            else
+            {
+                foreach (var row in Model.Rows)
+                {
+                    var status = Enum.IsDefined(typeof(TicketStatus), (int)row.Status) ? ((TicketStatus)row.Status).ToString() : row.Status.ToString();
+                    var priority = Enum.IsDefined(typeof(TicketPriority), (int)row.Priority) ? ((TicketPriority)row.Priority).ToString() : row.Priority.ToString();
+                    <tr>
+                        <td>
+                            <div class="fw-semibold"><a asp-controller="Tickets" asp-action="Details" asp-route-id="@row.Id">@row.TicketNumber</a></div>
+                            <div class="text-muted small">@row.Subject</div>
+                            <div class="text-muted small">@row.RequesterName</div>
+                        </td>
+                        <td>@status</td>
+                        <td>@priority</td>
+                        <td>@row.CategoryName</td>
+                        <td>@(row.AssigneeName ?? "-")</td>
+                        <td class="text-muted">@row.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td><span class="badge @SlaBadge(row.FirstResponseMet, row.FirstResponseBreached)">@SlaText(row.FirstResponseMet, row.FirstResponseBreached)</span></td>
+                        <td><span class="badge @SlaBadge(row.ResolutionMet, row.ResolutionBreached)">@SlaText(row.ResolutionMet, row.ResolutionBreached)</span></td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

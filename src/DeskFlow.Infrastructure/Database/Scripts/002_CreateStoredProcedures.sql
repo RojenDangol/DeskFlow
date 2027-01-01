@@ -2254,3 +2254,310 @@ BEGIN
 END
 GO
 
+
+GO
+
+-- Knowledge base stored procedures
+CREATE OR ALTER PROCEDURE dbo.sp_KnowledgeArticle_GetPublished
+    @Search     NVARCHAR(200) = NULL,
+    @CategoryId INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @Search = NULLIF(LTRIM(RTRIM(@Search)), N'');
+
+    SELECT
+        a.Id,
+        a.Title,
+        a.Summary,
+        a.Body,
+        a.CategoryId,
+        c.Name AS CategoryName,
+        a.Status,
+        a.AuthorId,
+        ISNULL(p.FullName, u.Email) AS AuthorName,
+        a.PublishedAtUtc,
+        a.CreatedAtUtc,
+        a.UpdatedAtUtc
+    FROM dbo.KnowledgeArticles a
+    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.AspNetUsers u ON u.Id = a.AuthorId
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = a.AuthorId
+    WHERE a.Status = 2
+      AND (@CategoryId IS NULL OR a.CategoryId = @CategoryId)
+      AND (
+            @Search IS NULL
+            OR a.Title LIKE N'%' + @Search + N'%'
+            OR ISNULL(a.Summary, N'') LIKE N'%' + @Search + N'%'
+            OR a.Body LIKE N'%' + @Search + N'%'
+          )
+    ORDER BY a.PublishedAtUtc DESC, a.Id DESC;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_KnowledgeArticle_GetManage
+    @Search     NVARCHAR(200) = NULL,
+    @CategoryId INT = NULL,
+    @Status     TINYINT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SET @Search = NULLIF(LTRIM(RTRIM(@Search)), N'');
+
+    SELECT
+        a.Id,
+        a.Title,
+        a.Summary,
+        a.Body,
+        a.CategoryId,
+        c.Name AS CategoryName,
+        a.Status,
+        a.AuthorId,
+        ISNULL(p.FullName, u.Email) AS AuthorName,
+        a.PublishedAtUtc,
+        a.CreatedAtUtc,
+        a.UpdatedAtUtc
+    FROM dbo.KnowledgeArticles a
+    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.AspNetUsers u ON u.Id = a.AuthorId
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = a.AuthorId
+    WHERE (@CategoryId IS NULL OR a.CategoryId = @CategoryId)
+      AND (@Status IS NULL OR a.Status = @Status)
+      AND (
+            @Search IS NULL
+            OR a.Title LIKE N'%' + @Search + N'%'
+            OR ISNULL(a.Summary, N'') LIKE N'%' + @Search + N'%'
+            OR a.Body LIKE N'%' + @Search + N'%'
+          )
+    ORDER BY CASE WHEN a.Status = 1 THEN 0 ELSE 1 END, a.UpdatedAtUtc DESC, a.CreatedAtUtc DESC, a.Id DESC;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_KnowledgeArticle_GetById
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        a.Id,
+        a.Title,
+        a.Summary,
+        a.Body,
+        a.CategoryId,
+        c.Name AS CategoryName,
+        a.Status,
+        a.AuthorId,
+        ISNULL(p.FullName, u.Email) AS AuthorName,
+        a.PublishedAtUtc,
+        a.CreatedAtUtc,
+        a.UpdatedAtUtc
+    FROM dbo.KnowledgeArticles a
+    LEFT JOIN dbo.Categories c ON c.Id = a.CategoryId
+    LEFT JOIN dbo.AspNetUsers u ON u.Id = a.AuthorId
+    LEFT JOIN dbo.UserProfiles p ON p.UserId = a.AuthorId
+    WHERE a.Id = @Id;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_KnowledgeArticle_Create
+    @Title      NVARCHAR(200),
+    @Summary    NVARCHAR(500) = NULL,
+    @Body       NVARCHAR(MAX),
+    @CategoryId INT = NULL,
+    @Status     TINYINT,
+    @AuthorId   NVARCHAR(450) = NULL,
+    @Id         INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF LEN(LTRIM(RTRIM(@Title))) = 0
+    BEGIN
+        RAISERROR(N'Title is required.', 16, 1);
+        RETURN;
+    END
+
+    IF LEN(LTRIM(RTRIM(@Body))) = 0
+    BEGIN
+        RAISERROR(N'Body is required.', 16, 1);
+        RETURN;
+    END
+
+    IF @Status NOT IN (1, 2)
+    BEGIN
+        RAISERROR(N'Invalid article status.', 16, 1);
+        RETURN;
+    END
+
+    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = @CategoryId)
+    BEGIN
+        RAISERROR(N'Selected category was not found.', 16, 1);
+        RETURN;
+    END
+
+    DECLARE @Now DATETIME2(7) = SYSUTCDATETIME();
+
+    INSERT INTO dbo.KnowledgeArticles (Title, Summary, Body, CategoryId, Status, AuthorId, PublishedAtUtc, CreatedAtUtc)
+    VALUES (
+        LTRIM(RTRIM(@Title)),
+        NULLIF(LTRIM(RTRIM(@Summary)), N''),
+        LTRIM(RTRIM(@Body)),
+        @CategoryId,
+        @Status,
+        @AuthorId,
+        CASE WHEN @Status = 2 THEN @Now ELSE NULL END,
+        @Now
+    );
+
+    SET @Id = CAST(SCOPE_IDENTITY() AS INT);
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_KnowledgeArticle_Update
+    @Id         INT,
+    @Title      NVARCHAR(200),
+    @Summary    NVARCHAR(500) = NULL,
+    @Body       NVARCHAR(MAX),
+    @CategoryId INT = NULL,
+    @Status     TINYINT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF LEN(LTRIM(RTRIM(@Title))) = 0
+    BEGIN
+        RAISERROR(N'Title is required.', 16, 1);
+        RETURN 0;
+    END
+
+    IF LEN(LTRIM(RTRIM(@Body))) = 0
+    BEGIN
+        RAISERROR(N'Body is required.', 16, 1);
+        RETURN 0;
+    END
+
+    IF @Status NOT IN (1, 2)
+    BEGIN
+        RAISERROR(N'Invalid article status.', 16, 1);
+        RETURN 0;
+    END
+
+    IF @CategoryId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Id = @CategoryId)
+    BEGIN
+        RAISERROR(N'Selected category was not found.', 16, 1);
+        RETURN 0;
+    END
+
+    DECLARE @Now DATETIME2(7) = SYSUTCDATETIME();
+
+    UPDATE dbo.KnowledgeArticles
+    SET Title = LTRIM(RTRIM(@Title)),
+        Summary = NULLIF(LTRIM(RTRIM(@Summary)), N''),
+        Body = LTRIM(RTRIM(@Body)),
+        CategoryId = @CategoryId,
+        Status = @Status,
+        PublishedAtUtc = CASE
+            WHEN @Status = 2 THEN ISNULL(PublishedAtUtc, @Now)
+            ELSE NULL
+        END,
+        UpdatedAtUtc = @Now
+    WHERE Id = @Id;
+
+    RETURN @@ROWCOUNT;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_KnowledgeArticle_Delete
+    @Id INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DELETE FROM dbo.KnowledgeArticles WHERE Id = @Id;
+    RETURN @@ROWCOUNT;
+END
+GO
+
+
+GO
+
+-- Reports stored procedures
+CREATE OR ALTER PROCEDURE dbo.sp_Report_Tickets
+    @FromUtc     DATETIME2(7) = NULL,
+    @ToUtc       DATETIME2(7) = NULL,
+    @Status      TINYINT = NULL,
+    @Priority    TINYINT = NULL,
+    @CategoryId  INT = NULL,
+    @AssigneeId  NVARCHAR(450) = NULL,
+    @Search      NVARCHAR(200) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @Now DATETIME2(7) = SYSUTCDATETIME();
+    SET @Search = NULLIF(LTRIM(RTRIM(@Search)), N'');
+    SET @AssigneeId = NULLIF(LTRIM(RTRIM(@AssigneeId)), N'');
+
+    SELECT
+        t.Id,
+        t.TicketNumber,
+        t.Subject,
+        t.Status,
+        t.Priority,
+        c.Name AS CategoryName,
+        ISNULL(rp.FullName, ru.Email) AS RequesterName,
+        ru.Email AS RequesterEmail,
+        ISNULL(ap.FullName, au.Email) AS AssigneeName,
+        p.Name AS SlaPolicyName,
+        t.CreatedAtUtc,
+        t.FirstRespondedAtUtc,
+        t.FirstResponseDueAtUtc,
+        t.ResolvedAtUtc,
+        t.ResolutionDueAtUtc,
+        CASE
+            WHEN t.FirstRespondedAtUtc IS NOT NULL AND t.FirstRespondedAtUtc <= t.FirstResponseDueAtUtc THEN CAST(1 AS BIT)
+            ELSE CAST(0 AS BIT)
+        END AS FirstResponseMet,
+        CASE
+            WHEN (t.FirstRespondedAtUtc IS NOT NULL AND t.FirstRespondedAtUtc > t.FirstResponseDueAtUtc)
+              OR (t.FirstRespondedAtUtc IS NULL AND (t.ResolvedAtUtc IS NOT NULL OR t.FirstResponseDueAtUtc < @Now))
+            THEN CAST(1 AS BIT)
+            ELSE CAST(0 AS BIT)
+        END AS FirstResponseBreached,
+        CASE
+            WHEN t.ResolvedAtUtc IS NOT NULL AND t.ResolvedAtUtc <= t.ResolutionDueAtUtc THEN CAST(1 AS BIT)
+            ELSE CAST(0 AS BIT)
+        END AS ResolutionMet,
+        CASE
+            WHEN (t.ResolvedAtUtc IS NOT NULL AND t.ResolvedAtUtc > t.ResolutionDueAtUtc)
+              OR (t.ResolvedAtUtc IS NULL AND t.ResolutionDueAtUtc < @Now)
+            THEN CAST(1 AS BIT)
+            ELSE CAST(0 AS BIT)
+        END AS ResolutionBreached
+    FROM dbo.Tickets t
+    INNER JOIN dbo.Categories c ON c.Id = t.CategoryId
+    INNER JOIN dbo.AspNetUsers ru ON ru.Id = t.RequesterId
+    LEFT JOIN dbo.UserProfiles rp ON rp.UserId = t.RequesterId
+    LEFT JOIN dbo.AspNetUsers au ON au.Id = t.AssigneeId
+    LEFT JOIN dbo.UserProfiles ap ON ap.UserId = t.AssigneeId
+    LEFT JOIN dbo.SlaPolicies p ON p.Id = t.SlaPolicyId
+    WHERE (@FromUtc IS NULL OR t.CreatedAtUtc >= @FromUtc)
+      AND (@ToUtc IS NULL OR t.CreatedAtUtc < @ToUtc)
+      AND (@Status IS NULL OR t.Status = @Status)
+      AND (@Priority IS NULL OR t.Priority = @Priority)
+      AND (@CategoryId IS NULL OR t.CategoryId = @CategoryId)
+      AND (@AssigneeId IS NULL OR t.AssigneeId = @AssigneeId)
+      AND (
+            @Search IS NULL
+            OR t.TicketNumber LIKE N'%' + @Search + N'%'
+            OR t.Subject LIKE N'%' + @Search + N'%'
+            OR ru.Email LIKE N'%' + @Search + N'%'
+            OR ISNULL(rp.FullName, N'') LIKE N'%' + @Search + N'%'
+          )
+    ORDER BY t.CreatedAtUtc DESC, t.Id DESC;
+END
+GO
+

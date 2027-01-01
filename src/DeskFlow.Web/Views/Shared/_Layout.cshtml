@@ -10,9 +10,9 @@
     var isSignedIn = User.Identity?.IsAuthenticated == true;
     var isAdmin = User.IsInRole("Administrator");
     var isStaff = isAdmin || User.IsInRole("Agent");
-    var isManageActive = currentController == "Categories" || currentController == "SlaPolicies" || currentController == "BusinessHours" || currentController == "EmailSettings" || currentController == "UserProfiles" || currentController == "CannedResponses";
+    var isManageActive = currentController == "Categories" || currentController == "SlaPolicies" || currentController == "BusinessHours" || currentController == "EmailSettings" || currentController == "UserProfiles" || currentController == "CannedResponses" || currentController == "KnowledgeBaseManage" || currentController == "Reports";
     var pageTitle = ViewData["Title"] as string;
-    var documentTitle = string.IsNullOrWhiteSpace(pageTitle) ? "DeskFlow · Helpdesk & SLA" : $"{pageTitle} · DeskFlow";
+    var documentTitle = string.IsNullOrWhiteSpace(pageTitle) ? "DeskFlow Â· Helpdesk & SLA" : $"{pageTitle} Â· DeskFlow";
 }
 <!DOCTYPE html>
 <html lang="en" data-bs-theme="light">
@@ -81,6 +81,9 @@
                         <li class="nav-item">
                             <a class="@NavClass("Home")" aria-current="@NavCurrent("Home")" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
                         </li>
+                        <li class="nav-item">
+                            <a class="@NavClass("KnowledgeBase")" aria-current="@NavCurrent("KnowledgeBase")" asp-area="" asp-controller="KnowledgeBase" asp-action="Index">Knowledge Base</a>
+                        </li>
                         @if (isSignedIn)
                         {
                             <li class="nav-item">
@@ -101,6 +104,8 @@
                                 </a>
                                 <ul class="dropdown-menu df-dropdown" aria-labelledby="adminMenu">
                                     <li><a class="dropdown-item @(currentController == "CannedResponses" ? "active" : "")" asp-controller="CannedResponses" asp-action="Index">Canned responses</a></li>
+                                    <li><a class="dropdown-item @(currentController == "KnowledgeBaseManage" ? "active" : "")" asp-controller="KnowledgeBaseManage" asp-action="Index">Knowledge base</a></li>
+                                    <li><a class="dropdown-item @(currentController == "Reports" ? "active" : "")" asp-controller="Reports" asp-action="Index">Reports</a></li>
                                     @if (isAdmin)
                                     {
                                         <li><hr class="dropdown-divider" /></li>
@@ -131,9 +136,9 @@
         <div class="container-fluid px-4 px-lg-5 df-footer-inner">
             <span class="df-footer-brand">
                 <span class="df-footer-dot" aria-hidden="true"></span>
-                DeskFlow · Helpdesk &amp; SLA management
+                DeskFlow Â· Helpdesk &amp; SLA management
             </span>
-            <span>&copy; @DateTime.Now.Year DeskFlow · <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></span>
+            <span>&copy; @DateTime.Now.Year DeskFlow Â· <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a></span>
         </div>
     </footer>
 

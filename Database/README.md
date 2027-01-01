@@ -22,7 +22,7 @@ them one object per file.
 | `StoredProcedures/` | One file per stored procedure (`CREATE OR ALTER PROCEDURE`). The file always holds the latest definition. |
 | `Migrations/` | Migrations: EF Core Identity migrations (migration class, Designer, model snapshot and generated idempotent SQL) and mirrors of the numbered SQL upgrade scripts from `src/DeskFlow.Infrastructure/Database/Scripts/`. |
 
-## Tables (23)
+## Tables (24)
 
 ### Application tables (created by `001_CreateTables.sql` and numbered migrations)
 
@@ -60,7 +60,7 @@ so every table in `DeskFlowDb` has a catalog file. They are not part of
 | `dbo.AspNetUserTokens` | `Tables/AspNetUserTokens.sql` |
 | `dbo.__EFMigrationsHistory` | `Tables/__EFMigrationsHistory.sql` |
 
-## Stored procedures (66)
+## Stored procedures (73)
 
 | Area | Procedures |
 |---|---|

@@ -26,57 +26,57 @@
 - **Keep this file updated:** after each completed feature/model (or any meaningful change), update `HANDOFF.md` (status, DB counts/objects, key files, migrations, gotchas, next step) so the next session can resume with minimal context.
 
 ## 3) What is already implemented
-Completed models/features (in rough order): Clean Architecture + Identity/RBAC, Categories, User Profiles, SLA Policies, Core Ticket Workflow (create/assign/status), Comments (public/internal) + Attachments, SLA Dashboard, In-app Notifications, Business Hours, Email Notifications & Preferences, Audit Log / Activity Timeline, **Canned Responses / Reply Templates** (latest, code complete; needs user DB migration + confirmation).
+Completed models/features (in rough order): Clean Architecture + Identity/RBAC, Categories, User Profiles, SLA Policies, Core Ticket Workflow (create/assign/status), Comments (public/internal) + Attachments, SLA Dashboard, In-app Notifications, Business Hours, Email Notifications & Preferences, Audit Log / Activity Timeline, Canned Responses / Reply Templates, Knowledge Base / Help Articles, **Reports & CSV Export** (latest, code complete; migration 011 applied, pending functional confirmation).
 
 ### Email Notifications & Preferences (confirmed working)
-- Outbox queue (`dbo.EmailQueue`) + `EmailDispatchWorker` (30s). Admin SMTP settings `/EmailSettings`; per-user opt-ins on `/MyProfile`. Queueing wrapped in try/catch; actors excluded from own actions.
-- Migration `007_AddEmailSettingsAndPreferences.sql` applied.
+- Outbox queue (`dbo.EmailQueue`) + `EmailDispatchWorker` (30s). Admin SMTP settings `/EmailSettings`; per-user opt-ins on `/MyProfile`. Queueing wrapped in try/catch; actors excluded from own actions. Migration 007 applied.
 
-### Audit Log / Activity Timeline (code complete, pending user confirmation)
-- Immutable `dbo.TicketAuditLogs` + `sp_TicketAudit_Create` / `sp_TicketAudit_GetByTicket(@TicketId,@IncludeInternal)`.
-- Migration `008_AddTicketAuditLogs.sql` exists (also updates ticket/comment SPs to write audit events). **May not be applied yet** (sqlcmd login failed in prior session).
-- Logs: ticket created/assigned/status changed/comment/internal note added/comment/internal note deleted/attachment added/deleted. UI: `Views/Tickets/_AuditTimeline.cshtml` on ticket Details; internal-note events hidden from customers.
+### Audit Log / Activity Timeline (migration applied by user, pending functional confirmation)
+- Immutable `dbo.TicketAuditLogs` + `sp_TicketAudit_Create` / `sp_TicketAudit_GetByTicket(@TicketId,@IncludeInternal)`. Migration 008 applied by user.
+- Logs: ticket created/assigned/status changed/comment/internal note added/comment/internal note deleted/attachment added/deleted. UI: `Views/Tickets/_AuditTimeline.cshtml`; internal-note events hidden from customers.
 
-### Latest: Canned Responses / Reply Templates (code complete, pending user test)
-- **Purpose:** reusable reply templates for Admin/Agent, insertable into ticket reply box.
-- **Table:** `dbo.CannedResponses` (Title, Body, IsActive, CreatedById, CreatedAtUtc, UpdatedAtUtc). 6 SPs: `sp_CannedResponse_GetAll/GetActive/GetById/Create/Update/Deactivate`.
-- **Migration:** `src/DeskFlow.Infrastructure/Database/Scripts/009_AddCannedResponses.sql` (**NOT applied yet**). Also added to `001_CreateTables.sql` and `002_CreateStoredProcedures.sql`.
-- **App layer:** `Application/DTOs/CannedResponseDtos.cs`, `Interfaces/ICannedResponseRepository.cs|ICannedResponseService.cs`, `Services/CannedResponseService.cs`.
-- **Infra:** `Infrastructure/Repositories/CannedResponseRepository.cs` (Dapper/SP only). DI in `Web/Program.cs`.
-- **Web UI:** `Controllers/CannedResponsesController.cs` (`[Authorize(Roles="Administrator,Agent")]`), `Models/CannedResponseViewModel.cs`, `Views/CannedResponses/{Index,Create,Edit}.cshtml`.
-- **Ticket integration:** `TicketsController.Details` loads active canned responses for staff; `TicketViewModels.TicketDetailsViewModel.CannedResponses`; `Views/Tickets/_Comments.cshtml` shows template picker + Insert button (staff only). Placeholders replaced client-side on insert: `{{RequesterName}}`, `{{TicketNumber}}`, `{{TicketSubject}}`, `{{AgentName}}`.
-- **Nav:** Manage dropdown now visible to staff; includes `Canned responses` (staff) + admin-only items.
+### Canned Responses / Reply Templates (migration applied by user, pending functional confirmation)
+- `dbo.CannedResponses` + 6 SPs (`sp_CannedResponse_*`). Migration 009 applied by user.
+- Staff/Admin manage templates at `/CannedResponses`; ticket reply picker inserts template with placeholders `{{RequesterName}}`, `{{TicketNumber}}`, `{{TicketSubject}}`, `{{AgentName}}`.
+
+### Knowledge Base / Help Articles (migration applied, pending user confirmation)
+- `dbo.KnowledgeArticles` + 6 SPs (`sp_KnowledgeArticle_*`). Migration 010 applied.
+- Public `/KnowledgeBase` (published-only, search/category filter) and `/KnowledgeBase/Article/{id}`. Staff manage at `/KnowledgeBaseManage` (draft/published).
+
+### Latest: Reports & CSV Export (migration applied, pending user confirmation)
+- **Purpose:** filtered ticket/SLA report for staff with CSV export.
+- **DB (no new table):** SP `dbo.sp_Report_Tickets(@FromUtc,@ToUtc,@Status,@Priority,@CategoryId,@AssigneeId,@Search)` returns ticket rows with requester/assignee/category/SLA and first-response/resolution SLA result flags. Migration: `src/DeskFlow.Infrastructure/Database/Scripts/011_AddReports.sql` (applied). Added to `002_CreateStoredProcedures.sql` and `Database/StoredProcedures/sp_Report_Tickets.sql`.
+- **App layer:** `Application/DTOs/ReportDtos.cs` (`TicketReportRowDto`, `TicketReportFilter`), `Interfaces/IReportRepository.cs|IReportService.cs`, `Services/ReportService.cs` (filter normalization/validation + CSV builder with UTF-8 BOM).
+- **Infra:** `Infrastructure/Repositories/ReportRepository.cs` (Dapper/SP only). DI in `Web/Program.cs`.
+- **Web UI:** `Controllers/ReportsController.cs` (`[Authorize(Roles="Administrator,Agent")]`), `Models/ReportsViewModel.cs`, `Views/Reports/Index.cshtml`. Filters: date range (From/To), status, priority, category, assignee, search; summary cards; results table; `Export CSV` preserves filters.
+- **Nav:** Manage dropdown includes `Reports` (staff).
 
 ## 4) DB catalog status
-- `Database/README.md` documents **23 tables / 66 stored procedures** (includes migrations through `009_AddCannedResponses`).
-- Root catalog updated for CannedResponses table/SPs.
+- `Database/README.md` documents **24 tables / 73 stored procedures** (includes migrations through `011_AddReports`).
+- Root catalog updated for `sp_Report_Tickets`.
 
 ## 5) Build / run / quick checks
 ```powershell
 dotnet build src/DeskFlow.Web/DeskFlow.Web.csproj
 dotnet run --project src/DeskFlow.Web/DeskFlow.Web.csproj   # http://localhost:5239
 ```
-Apply pending migrations (if not applied yet):
-```powershell
-sqlcmd -S "URANUS-PC-13\SQLEXPRESS2022" -d DeskFlowDb -E -C -I -i "src/DeskFlow.Infrastructure/Database/Scripts/008_AddTicketAuditLogs.sql"
-sqlcmd -S "URANUS-PC-13\SQLEXPRESS2022" -d DeskFlowDb -E -C -I -i "src/DeskFlow.Infrastructure/Database/Scripts/009_AddCannedResponses.sql"
-```
 Ad-hoc SQL checks:
 ```powershell
-sqlcmd -S "URANUS-PC-13\SQLEXPRESS2022" -d DeskFlowDb -E -C -I -Q "SELECT TOP 20 Id, Title, IsActive, UpdatedAtUtc FROM dbo.CannedResponses ORDER BY Id DESC;"
+sqlcmd -S "URANUS-PC-13\SQLEXPRESS2022" -d DeskFlowDb -U sa -P "P@ssw0rD" -C -I -Q "SELECT TOP 10 Id, TicketNumber, Status, Priority, CreatedAtUtc FROM dbo.Tickets ORDER BY Id DESC;"
 ```
 
 ## 6) Known gotchas
 - `rpswa.dswa.cache.json` lock/build issues can happen if `dotnet build` runs while the web app is running.
-- Email sending is disabled until an Admin enables it in `/EmailSettings` (SMTP must be configured; Gmail needs host `smtp.gmail.com`, port `587`, SSL on, full Gmail username, and a Google App Password).
+- Email sending is disabled until an Admin enables it in `/EmailSettings`.
 - Background dispatch is in-process (`EmailDispatchWorker`); app must be running to drain `EmailQueue`.
-- Migrations 008 and 009 must be applied before running/testing those features against an existing DB. Prior session could not apply via `sqlcmd -E` (login failed) — verify DB auth/credentials.
+- Migrations 008-011 have been applied (008/009 by user earlier; 010/011 applied in this session via provided SQL auth). Functional confirmation still pending for Audit Log, Canned Responses, Knowledge Base, and Reports.
+- `sqlcmd -E` (Windows auth) failed in this shell for `DeskFlowDb`; SQL auth (`sa`) worked when provided.
 - Audit events are logged going forward; existing tickets will not have historical backfilled events.
 - `Database/README.md` migration entries point to `src/DeskFlow.Infrastructure/Database/Scripts/...` (not duplicated into `Database/Migrations/`).
 
 ## 7) Current state / next step
-- **Status:** Canned Responses model implemented and `dotnet build` passes (0 errors, existing NuGet warnings only). Migrations 008/009 scripts ready but **not confirmed applied** from this session. User needs to test.
-- **Next:** User tests Canned Responses (apply 009, create/edit/deactivate template under Manage -> Canned responses, open a ticket as staff, insert template, confirm placeholders filled). Also confirm Audit Log (008) if not already.
-- **Good next candidates:** Knowledge Base / Help Articles, Reports & CSV Export, Auto-Assignment / Escalation Rules.
+- **Status:** Reports & CSV Export implemented, migration 011 applied, and `dotnet build` passes (0 errors, existing NuGet warnings only). Functional testing/confirmation pending.
+- **Next:** User tests Reports (filters + CSV export) and confirms recent models (Audit Log, Canned Responses, Knowledge Base) as needed, then picks next model.
+- **Good next candidates:** Auto-Assignment / Escalation Rules, Ticket merge/linking, Customer satisfaction (CSAT).
 - **Before starting next model:** confirm with user; consider committing current dirty work. Follow one-model-at-a-time rule and update `Database/` catalog + README counts for any new DB objects.
 - **Maintenance:** update this `HANDOFF.md` after each feature/model is completed (or whenever project state changes) so it stays the single source of resume context.

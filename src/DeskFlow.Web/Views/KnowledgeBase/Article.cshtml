@@ -1,0 +1,38 @@
+﻿@model DeskFlow.Application.DTOs.KnowledgeArticleDto
+
+@{
+    ViewData["Title"] = Model.Title;
+}
+
+<div class="df-page-head">
+    <div>
+        <a asp-action="Index" class="df-back-link">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 12H5" />
+                <path d="M12 19l-7-7 7-7" />
+            </svg>
+            Knowledge base
+        </a>
+        <p class="df-eyebrow mb-1 mt-2">@(Model.CategoryName ?? "General")</p>
+        <h1 class="df-page-title">@Model.Title</h1>
+        <p class="df-page-sub">
+            @if (!string.IsNullOrWhiteSpace(Model.AuthorName))
+            {
+                <span>By @Model.AuthorName</span>
+                <span> · </span>
+            }
+            <span>Updated @((Model.UpdatedAtUtc ?? Model.PublishedAtUtc ?? Model.CreatedAtUtc).ToString("d MMM yyyy, HH:mm")) UTC</span>
+        </p>
+    </div>
+</div>
+
+<div class="df-card">
+    <div class="df-card-body">
+        @if (!string.IsNullOrWhiteSpace(Model.Summary))
+        {
+            <p class="lead mb-4">@Model.Summary</p>
+            <hr class="my-4" />
+        }
+        <div class="df-ticket-description" style="white-space: pre-wrap;">@Model.Body</div>
+    </div>
+</div>
